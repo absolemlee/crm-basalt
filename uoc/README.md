@@ -34,11 +34,18 @@ Mission: communicative and economic autonomy through accessible, agent-operated 
 - [x] Baseline identified and architecture decisions documented.
 - [x] Branch and configuration committed and verified by GitHub readback (initial commit 512f192a139fa80326954a3cf7ad1f7905258ff3).
 - [ ] Isolated runtime started and verified; no external services reachable.
-- [ ] Record environment and smoke-test evidence; then Phase 2.
-See dev/README.md. Runtime not yet verified; no installation or tests claimed.
+- [x] Record environment and smoke-test evidence (see terminal validation below); Phase 2 not started.
+See dev/README.md. Runtime smoke test passed; final isolation acceptance remains open pending an active egress-denial check.
 
 ### Execution log — 2026-12-26
 GitHub branch created and README, Compose configuration and inert Cypress workflow read back successfully. Runtime blocker: available execution environment has no Docker executable and cannot resolve github.com for git clone. No runtime tests performed. Next action: use Docker-capable workstation/VM; verify Compose, replica set and isolation before Phase 2 installation validation.
 
 ### Runtime validation attempt — 2026-12-26
 Added `.github/workflows/uoc-phase1.yml` (commit 2d30176af94e6ecbde8e006abf8a05650aa4e9dd) to use a disposable GitHub-hosted Docker runner without repository service secrets. Run 51962907815 was queued at last check. It checks Compose, Mongo replica readiness, dependency build, Prisma schema validation and local schema push, internal network flag and application HTTP startup, then removes containers and volumes. No seed, production credentials, external service integration, or production deployment. Runtime acceptance remains pending until logs establish success. Runner usage may count against GitHub Actions allowance.
+
+### Terminal validation evidence — run 51962907815
+2026-12-26, 14:49 UTC. [GitHub Actions run](https://github.com/absolemlee/crm-basalt/actions/runs/51962907815), job 160660024456: completed successfully; all steps passed. MongoDB replica member PRIMARY; npm ci installed 2,385 packages and audited 2,388; Node v24.24.0; Prisma Client v6.19.3 generated, schema valid, isolated database indexes synchronized by db push. Docker network Internal=true; Next development server ready in 199ms; HTTP 200 at 14:49:13 UTC from inside app container. All three containers, database volume and internal network removed by 14:49:15 UTC.
+
+Limitations: internal network flag verifies configuration, not actual external egress denial or host loopback reachability. No active negative connectivity test was run, so the strict acceptance item 'no external services reachable' remains open. This was a development-server smoke test, not a production Next.js build, seeded installation, authentication, CRUD, tenant isolation or end-to-end functional test. No persistent host or external service was provisioned. No production deployment. Next action: explicitly test egress denial and host loopback exposure before closing Phase 1; Phase 2 requires owner authorization.
+
+Dependency audit: npm reported 137 vulnerabilities (16 low, 40 moderate, 74 high, 7 critical), deprecated packages, and 18 install scripts not covered by allowScripts; checkout action Node 20 deprecation warning and next/font warning. Add audit item A09: dependency vulnerability triage and install-script review, critical, Phase 2; do not expose this baseline publicly. No automatic dependency upgrades applied.
