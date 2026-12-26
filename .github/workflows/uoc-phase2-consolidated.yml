@@ -77,6 +77,31 @@ jobs:
           }
           NODE
           git diff --binary > /tmp/uoc-consolidated/candidate.patch
+      - name: Parallel dependency compatibility probes
+        run: |
+          mkdir -p /tmp/uoc-consolidated/probes
+          probe() {
+            local name="$1"; shift
+            local dir
+            dir=$(mktemp -d)
+            cp package.json package-lock.json "$dir/"
+            (
+              cd "$dir"
+              start=$(date +%s)
+              if npm install --package-lock-only --ignore-scripts --save-exact "$@" > /tmp/uoc-consolidated/probes/"$name".log 2>&1; then
+                npm audit --package-lock-only --json > /tmp/uoc-consolidated/probes/"$name".json || true
+                cp package-lock.json /tmp/uoc-consolidated/probes/"$name"-lock.json
+              fi
+              echo "$(( $(date +%s) - start )) seconds" >> /tmp/uoc-consolidated/probes/"$name".log
+            )
+            rm -rf "$dir"
+          }
+          probe auth next-auth@4.24.15 nodemailer@11.4.0 &
+          probe email @react-email/render@2.3.2 &
+          probe html cheerio@1.2.0 &
+          wait
+          for f in /tmp/uoc-consolidated/probes/*.log; do echo "=== $f ==="; tail -25 "$f"; done
+          node -e 'const fs=require("fs"),d="/tmp/uoc-consolidated/probes/";for(const f of fs.readdirSync(d).filter(x=>x.endsWith(".json")&&!x.endsWith("-lock.json"))){console.log(f,JSON.stringify(JSON.parse(fs.readFileSync(d+f)).metadata?.vulnerabilities))}'
       - name: Prepare isolated runtime without published ports
         run: |
           umask 077
