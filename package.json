@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev",
-    "build": "node ./scripts/update-version.js && prisma generate && node ./scripts/prisma-db-push-named.cjs && prisma db seed && cross-env NODE_OPTIONS=--max-old-space-size=8192 next build",
+    "build": "prisma generate && cross-env NODE_OPTIONS=--max-old-space-size=8192 next build",
     "start": "next start",
     "db:push:named": "node ./scripts/prisma-db-push-named.cjs",
     "lint": "eslint .",
@@ -14,7 +14,9 @@
     "doc:crm": "npx ts-node scripts/generate-module-docs.ts",
     "doc:quests": "npx ts-node scripts/seed-quests-doc.ts",
     "doc:sync": "npm run doc:agent && npm run doc:crm && npm run doc:quests && npm run permissions:check",
-    "postinstall": "npx --yes @puppeteer/browsers install chrome@stable"
+    "postinstall": "npx --yes @puppeteer/browsers install chrome@stable",
+    "version:sync": "node ./scripts/update-version.js",
+    "db:seed": "prisma db seed"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "^4.0.77",
