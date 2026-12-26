@@ -1,0 +1,58 @@
+name: UOC Phase 1 isolated runtime validation
+on:
+  push:
+    branches: ['uoc/development']
+    paths: ['.github/workflows/uoc-phase1.yml', 'uoc/dev/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/uoc/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate disposable local credentials
+        run: |
+          umask 077
+          for key in NEXTAUTH_SECRET JWT_SECRET CRON_SECRET; do
+            printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
+          done > uoc/dev/.env.dev
+      - name: Start isolated MongoDB
+        run: |
+          docker compose version
+          docker compose -f uoc/dev/compose.yaml --profile app config --quiet
+          docker compose -f uoc/dev/compose.yaml up -d mongo mongo-init
+          for i in {1..60}; do
+            if docker compose -f uoc/dev/compose.yaml exec -T mongo mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)'; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Build app and validate schema
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app build app
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app node --version
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app npx --no-install prisma validate
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app npx --no-install prisma db push --skip-generate
+      - name: Verify runtime network and start app
+        run: |
+          docker network inspect uoc-basalt-dev_isolated --format '{{.Internal}}' | grep -x true
+          docker compose -f uoc/dev/compose.yaml --profile app up -d app
+          for i in {1..90}; do
+            if docker compose -f uoc/dev/compose.yaml exec -T app node -e "fetch('http://127.0.0.1:3000',{redirect:'manual'}).then(r=>{console.log('HTTP',r.status);process.exit(r.status<500?0:1)}).catch(()=>process.exit(1))"; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Collect diagnostics and remove disposable environment
+        if: always()
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app ps -a || true
+          docker compose -f uoc/dev/compose.yaml --profile app logs --tail=80 || true
+          docker compose -f uoc/dev/compose.yaml --profile app down -v --remove-orphans || true
+          rm -f uoc/dev/.env.dev
