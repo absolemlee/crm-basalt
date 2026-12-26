@@ -87,7 +87,9 @@ jobs:
       - name: Production compilation
         id: compile
         continue-on-error: true
-        run: docker compose --profile app run --rm app npm run build
+        run: |
+          docker compose --profile app run --rm app node -e 'const sharp=require("sharp");(async()=>{const input=await sharp({create:{width:2,height:2,channels:3,background:"red"}}).png().toBuffer();for(const format of ["png","webp","tiff"]){const output=await sharp(input).toFormat(format).toBuffer();if((await sharp(output).metadata()).format!==format)throw Error(format)}})().catch(e=>{console.error(e);process.exit(1)})'
+          docker compose --profile app run --rm app npm run build
       - name: Start isolated application and verify network
         id: network
         continue-on-error: true
@@ -106,7 +108,9 @@ jobs:
         id: smoke
         if: steps.network.outcome == 'success'
         continue-on-error: true
-        run: docker compose exec -T app node uoc/dev/smoke.cjs
+        run: |
+          docker compose exec -T app node uoc/dev/smoke.cjs
+          docker compose exec -T app node -e ' (async()=>{for(const [body,status] of [[{paymentMethod:"crypto"},410],[{wallet:"synthetic"},410],[{},403]]){const r=await fetch("http://127.0.0.1:3000/api/user",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});if(r.status!==status)throw Error("Registration expected "+status+" got "+r.status)}})().catch(e=>{console.error(e);process.exit(1)})'
       - name: Security and acceptance gate
         if: always()
         env:
