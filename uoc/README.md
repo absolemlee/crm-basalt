@@ -39,3 +39,6 @@ See dev/README.md. Runtime not yet verified; no installation or tests claimed.
 
 ### Execution log — 2026-12-26
 GitHub branch created and README, Compose configuration and inert Cypress workflow read back successfully. Runtime blocker: available execution environment has no Docker executable and cannot resolve github.com for git clone. No runtime tests performed. Next action: use Docker-capable workstation/VM; verify Compose, replica set and isolation before Phase 2 installation validation.
+
+### Runtime validation attempt — 2026-12-26
+Added `.github/workflows/uoc-phase1.yml` (commit 2d30176af94e6ecbde8e006abf8a05650aa4e9dd) to use a disposable GitHub-hosted Docker runner without repository service secrets. Run 51962907815 was queued at last check. It checks Compose, Mongo replica readiness, dependency build, Prisma schema validation and local schema push, internal network flag and application HTTP startup, then removes containers and volumes. No seed, production credentials, external service integration, or production deployment. Runtime acceptance remains pending until logs establish success. Runner usage may count against GitHub Actions allowance.
