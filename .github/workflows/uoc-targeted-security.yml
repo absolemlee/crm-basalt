@@ -1,0 +1,73 @@
+name: UOC targeted dependency security
+on:
+  push:
+    branches: ['uoc/dependency-targeted']
+    paths: ['.github/workflows/uoc-targeted-security.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assess:
+    if: github.ref == 'refs/heads/uoc/dependency-targeted'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Inventory dependency usage and advisories
+        run: |
+          mkdir -p /tmp/uoc-targeted
+          for pkg in thirdweb next-auth @next-auth/prisma-adapter prisma @prisma/client puppeteer puppeteer-core puppeteer-extra nodemailer @react-email/components @react-email/render exceljs cheerio pdfjs-dist sharp @hey-api/shared cross-spawn; do
+            echo "=== $pkg ==="
+            git grep -l -F "$pkg" -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' ':!package-lock.json' || true
+            npm ls "$pkg" --all --package-lock-only || true
+          done > /tmp/uoc-targeted/usage.txt
+          npm audit --package-lock-only --json --audit > /tmp/uoc-targeted/before.json || true
+          node -e "if(!require('/tmp/uoc-targeted/before.json').metadata?.vulnerabilities)process.exit(1)"
+      - name: Test targeted forward upgrades without lifecycle scripts
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-exact puppeteer@26.3.0 puppeteer-core@26.3.0 pdfjs-dist@6.5.438 sharp@0.35.6
+          npm audit --package-lock-only --json --audit > /tmp/uoc-targeted/after.json || true
+          npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-targeted/after-production.json || true
+          node - <<'NODE'
+          for(const name of ['before','after','after-production']){
+            const a=require('/tmp/uoc-targeted/'+name+'.json');
+            if(!a.metadata?.vulnerabilities)throw Error('Audit unavailable');
+            console.log(name,JSON.stringify(a.metadata.vulnerabilities));
+            for(const [pkg,v] of Object.entries(a.vulnerabilities||{}))if(name==='after'&&['critical','high'].includes(v.severity))console.log(JSON.stringify({pkg,severity:v.severity,direct:v.isDirect,fix:v.fixAvailable}));
+          }
+          NODE
+          git diff -- package.json package-lock.json > /tmp/uoc-targeted/candidate.patch
+      - name: Prepare disposable database
+        run: |
+          umask 077
+          for key in NEXTAUTH_SECRET JWT_SECRET CRON_SECRET; do
+            printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
+          done > uoc/dev/.env.dev
+          docker compose -f uoc/dev/compose.yaml up -d mongo mongo-init
+          for i in {1..60}; do
+            if docker compose -f uoc/dev/compose.yaml exec -T mongo mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)'; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Validate clean install and schema
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app build app
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app npx --no-install prisma validate
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app npx --no-install prisma db push --skip-generate
+      - name: Production compilation
+        run: docker compose -f uoc/dev/compose.yaml --profile app run --rm app npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targeted-security-evidence
+          path: /tmp/uoc-targeted/
+      - name: Cleanup
+        if: always()
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app down -v --remove-orphans || true
+          rm -f uoc/dev/.env.dev
