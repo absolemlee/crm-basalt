@@ -38,6 +38,17 @@ jobs:
           npm update --package-lock-only --ignore-scripts @fastify/busboy postcss tar undici || true
           npm audit --package-lock-only --json --audit > /tmp/uoc-consolidated/after.json || true
           npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-consolidated/after-production.json || true
+          # Preserve advisory details and dependency paths for targeted remediation.
+          node - <<'NODE' > /tmp/uoc-consolidated/high-advisories.txt
+          const a=require('/tmp/uoc-consolidated/after.json');
+          for(const [name,v] of Object.entries(a.vulnerabilities||{}))if(['critical','high'].includes(v.severity))console.log(JSON.stringify({name,via:v.via,range:v.range,nodes:v.nodes,fix:v.fixAvailable}));
+          NODE
+          for pkg in @fastify/busboy postcss tar undici effect deepmerge-ts; do
+            echo "=== $pkg ===" >> /tmp/uoc-consolidated/high-dependency-paths.txt
+            npm explain "$pkg" --package-lock-only >> /tmp/uoc-consolidated/high-dependency-paths.txt 2>&1 || true
+            npm ls "$pkg" --all --package-lock-only >> /tmp/uoc-consolidated/high-dependency-paths.txt 2>&1 || true
+          done
+          cat /tmp/uoc-consolidated/high-advisories.txt
           # Inventory remaining dependencies and blockchain references for individual replacement decisions.
           for pkg in @next-auth/prisma-adapter next-auth prisma @react-email/components @react-email/render nodemailer cheerio exceljs; do
             echo "=== $pkg ===" >> /tmp/uoc-consolidated/dependency-usage.txt
