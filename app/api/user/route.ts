@@ -16,6 +16,13 @@ export async function POST(req: Request) {
       paymentMethod = "card", wallet, termsAccepted, turnstile_token
     } = body;
 
+    if (paymentMethod === "crypto" || wallet) {
+      return new NextResponse("Wallet registration retired", { status: 410 });
+    }
+    if (process.env.ALLOW_OPEN_REGISTRATION === "false") {
+      return new NextResponse("Registration disabled", { status: 403 });
+    }
+
     // Validate required fields
     if (!name || !email || !language || !password || !confirmPassword || !companyName || !planId) {
       return new NextResponse("Missing required fields", { status: 400 });
@@ -71,18 +78,7 @@ export async function POST(req: Request) {
     });
 
     if (checkexisting) {
-      // If the user was pre-created by Thirdweb (has wallet, no team, no password),
-      // allow them to complete registration by upgrading the existing record.
-      const isThirdwebProvisioned = checkexisting.thirdweb_address
-        && !checkexisting.team_id
-        && !checkexisting.password;
-
-      if (!isThirdwebProvisioned) {
-        return new NextResponse("User already exist", { status: 409 });
-      }
-
-      // Thirdweb user completing registration — update in place
-      systemLogger.info(`[Register] Thirdweb-provisioned user ${email} completing registration`);
+      return new NextResponse("User already exist", { status: 409 });
     }
 
     // Check if team slug exists (simple slugify)
@@ -142,11 +138,7 @@ export async function POST(req: Request) {
 
     let finalPrice = selectedPlan.price;
     if (!isFree && billingCycle === "annual") {
-      if (paymentMethod === "crypto" && wallet) {
-        finalPrice = (selectedPlan.price * 12) * 0.75;
-      } else {
-        finalPrice = (selectedPlan.price * 12) * 0.80;
-      }
+      finalPrice = (selectedPlan.price * 12) * 0.80;
     }
 
     const hashedPassword = await hashPassword(password);
@@ -179,26 +171,7 @@ export async function POST(req: Request) {
       }
     }
 
-    let user;
-    if (checkexisting?.thirdweb_address && !checkexisting.team_id && !checkexisting.password) {
-      // Upgrade Thirdweb-provisioned user
-      user = await prismadb.users.update({
-        where: { id: checkexisting.id },
-        data: {
-          name,
-          username,
-          avatar: avatarUrl || checkexisting.avatar,
-          userLanguage: "en",
-          password: hashedPassword,
-          userStatus: initialStatus === "PENDING" ? "PENDING" : "ACTIVE",
-          is_account_admin: true,
-          termsAccepted: true,
-          termsAcceptedAt: new Date(),
-        },
-      });
-    } else {
-      // Brand new user
-      user = await (prismadb.users as any).create({
+    const user = await (prismadb.users as any).create({
         data: {
           name,
           username,
@@ -213,7 +186,6 @@ export async function POST(req: Request) {
           termsAcceptedAt: new Date(),
         },
       });
-    }
 
     // Create Team
     const team = await prismadb.team.create({
@@ -244,7 +216,6 @@ export async function POST(req: Request) {
       data: {
         tenant_id: team.id,
         customer_email: user.email,
-        customer_wallet: wallet,
         plan_name: selectedPlan.name,
         amount: finalPrice,
         billing_day: new Date().getDate(),
