@@ -1,0 +1,119 @@
+name: UOC Phase 2 consolidated acceptance
+on:
+  push:
+    branches: ['uoc/phase2-consolidated']
+    paths: ['.github/workflows/uoc-phase2-consolidated.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Remove remote font dependency and inventory remaining references
+        run: |
+          mkdir -p /tmp/uoc-consolidated
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('app/layout.tsx')
+          s=p.read_text().replace('import { Inter } from "next/font/google";\n','').replace('const inter = Inter({ subsets: ["latin"] });','').replace('className={inter.className}','className="font-sans"')
+          s=s.replace('        <link rel="stylesheet" href="https://use.typekit.net/eur3bvn.css" />\n','')
+          p.write_text(s)
+          PY
+          git grep -n 'next/font/google' -- '*.ts' '*.tsx' > /tmp/uoc-consolidated/remote-fonts.txt || true
+          cat /tmp/uoc-consolidated/remote-fonts.txt
+      - name: Consolidate targeted upgrades and compatible security fixes
+        run: |
+          npm audit --package-lock-only --json --audit > /tmp/uoc-consolidated/before.json || true
+          npm install --package-lock-only --ignore-scripts --save-exact puppeteer@26.3.0 puppeteer-core@26.3.0 pdfjs-dist@6.5.438 sharp@0.35.6
+          npm audit fix --package-lock-only --ignore-scripts --audit || true
+          npm audit --package-lock-only --json --audit > /tmp/uoc-consolidated/after.json || true
+          npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-consolidated/after-production.json || true
+          node - <<'NODE'
+          for(const n of ['before','after','after-production']){
+            const a=require('/tmp/uoc-consolidated/'+n+'.json');
+            if(!a.metadata?.vulnerabilities)throw Error('Audit unavailable');
+            console.log(n,JSON.stringify(a.metadata.vulnerabilities));
+            if(n==='after')for(const [pkg,v] of Object.entries(a.vulnerabilities||{}))if(['critical','high'].includes(v.severity))console.log(JSON.stringify({pkg,severity:v.severity,direct:v.isDirect,fix:v.fixAvailable}));
+          }
+          NODE
+          git diff --binary > /tmp/uoc-consolidated/candidate.patch
+      - name: Prepare isolated runtime without published ports
+        run: |
+          umask 077
+          for key in NEXTAUTH_SECRET JWT_SECRET CRON_SECRET; do
+            printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
+          done > uoc/dev/.env.dev
+          cat > uoc/dev/compose.ci.yaml <<'YAML'
+          services:
+            app:
+              ports: !reset []
+              environment:
+                NEXTAUTH_URL: http://127.0.0.1:3000
+                NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
+                ALLOW_OPEN_REGISTRATION: "false"
+          YAML
+          echo 'COMPOSE_FILE=uoc/dev/compose.yaml:uoc/dev/compose.ci.yaml' >> "$GITHUB_ENV"
+          docker compose -f uoc/dev/compose.yaml -f uoc/dev/compose.ci.yaml up -d mongo mongo-init
+          for i in {1..60}; do
+            if docker compose -f uoc/dev/compose.yaml -f uoc/dev/compose.ci.yaml exec -T mongo mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)'; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Clean install and schema
+        run: |
+          docker compose --profile app build app
+          docker compose --profile app run --rm app npx --no-install prisma validate
+          docker compose --profile app run --rm app npx --no-install prisma db push --skip-generate
+      - name: Production compilation
+        id: compile
+        continue-on-error: true
+        run: docker compose --profile app run --rm app npm run build
+      - name: Start isolated application and verify network
+        id: network
+        continue-on-error: true
+        run: |
+          docker compose --profile app up -d app
+          id=$(docker compose ps -q app)
+          test "$(docker network inspect uoc-basalt-dev_isolated --format '{{.Internal}}')" = true
+          test -z "$(docker port "$id")"
+          docker compose exec -T app node -e 'const net=require("node:net");const s=net.connect(443,"1.1.1.1");s.setTimeout(5000);s.on("connect",()=>{console.error("Unexpected egress");s.destroy();process.exit(1)});s.on("error",()=>{console.log("External TCP denied");process.exit(0)});s.on("timeout",()=>{s.destroy();console.log("External TCP timed out");process.exit(0)})'
+          for i in {1..40}; do
+            if docker compose exec -T app node -e 'fetch("http://127.0.0.1:3000/sign-in",{signal:AbortSignal.timeout(10000)}).then(r=>{console.log("HTTP",r.status);process.exit(r.status===200?0:1)}).catch(()=>process.exit(1))'; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Synthetic fixtures and authenticated CRM smoke tests
+        id: smoke
+        if: steps.network.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node uoc/dev/smoke.cjs
+      - name: Security and acceptance gate
+        if: always()
+        env:
+          COMPILE: ${{ steps.compile.outcome }}
+          NETWORK: ${{ steps.network.outcome }}
+          SMOKE: ${{ steps.smoke.outcome }}
+        run: |
+          node - <<'NODE'
+          const a=require('/tmp/uoc-consolidated/after.json').metadata.vulnerabilities;
+          console.log('Acceptance:',JSON.stringify({compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,audit:a}));
+          if(a.critical||a.high||[process.env.COMPILE,process.env.NETWORK,process.env.SMOKE].some(x=>x!=='success'))process.exit(1);
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consolidated-phase2-evidence
+          path: /tmp/uoc-consolidated/
+      - name: Cleanup
+        if: always()
+        run: |
+          docker compose --profile app down -v --remove-orphans || true
+          rm -f uoc/dev/.env.dev uoc/dev/compose.ci.yaml
