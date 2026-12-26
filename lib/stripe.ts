@@ -7,13 +7,27 @@ import { systemLogger } from "@/lib/logger";
 // Stripe Client
 // ---------------------------------------------------------------------------
 
-if (!process.env.STRIPE_API_KEY) {
-    console.warn("[Stripe] STRIPE_API_KEY is not set. Stripe features will be unavailable.");
+let stripeClient: Stripe | undefined;
+
+export function getStripeClient(): Stripe {
+    if (!stripeClient) {
+        const key = process.env.STRIPE_API_KEY;
+        if (!key) throw new Error("Stripe is not configured");
+        stripeClient = new Stripe(key, {
+            apiVersion: "2026-02-25.clover",
+            typescript: true,
+        });
+    }
+    return stripeClient;
 }
 
-export const stripe = new Stripe(process.env.STRIPE_API_KEY || "", {
-    apiVersion: "2026-02-25.clover",
-    typescript: true,
+// Preserve existing consumers while deferring initialization until actual use.
+export const stripe = new Proxy({} as Stripe, {
+    get(_target, property) {
+        const client = getStripeClient();
+        const value = Reflect.get(client, property, client);
+        return typeof value === "function" ? value.bind(client) : value;
+    },
 });
 
 // ---------------------------------------------------------------------------
