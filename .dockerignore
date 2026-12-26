@@ -1,0 +1,6 @@
+**/.env
+**/.env.*
+!uoc/dev/.env.dev.example
+**/node_modules
+**/.next
+.git

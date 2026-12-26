@@ -1,0 +1,45 @@
+name: uoc-basalt-dev
+services:
+  mongo:
+    image: mongo:7.0
+    command: ["mongod", "--replSet", "uocdev", "--bind_ip_all"]
+    volumes:
+      - mongo-dev:/data/db
+    networks: [isolated]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  mongo-init:
+    image: mongo:7.0
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks: [isolated]
+    entrypoint: ["mongosh", "--host", "mongo:27017", "--quiet", "--eval"]
+    command: ["try { rs.status() } catch(e) { rs.initiate({_id:'uocdev',members:[{_id:0,host:'mongo:27017'}]}) }"]
+  app:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: uoc/dev/Dockerfile
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    env_file: [.env.dev]
+    environment:
+      DATABASE_URL: mongodb://mongo:27017/uoc_dev?replicaSet=uocdev
+      CRM_DATABASE_URL: mongodb://mongo:27017/uoc_crm_dev?replicaSet=uocdev
+      CHAT_DATABASE_URL: mongodb://mongo:27017/uoc_chat_dev?replicaSet=uocdev
+      NEXTAUTH_URL: http://localhost:3100
+      NEXT_PUBLIC_APP_URL: http://localhost:3100
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports: ["127.0.0.1:3100:3000"]
+    networks: [isolated]
+    command: ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
+networks:
+  isolated:
+    internal: true
+volumes:
+  mongo-dev:
