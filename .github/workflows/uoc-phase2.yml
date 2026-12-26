@@ -1,0 +1,74 @@
+name: UOC Phase 2 installation validation
+on:
+  push:
+    branches: ['uoc/development']
+    paths: ['.github/workflows/uoc-phase2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/uoc/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Capture dependency advisory baseline
+        run: |
+          mkdir -p uoc-evidence
+          set +e
+          npm audit --package-lock-only --json --audit > uoc-evidence/npm-audit.json
+          result=$?
+          set -e
+          echo "npm audit exit: $result"
+          node -e "const a=require('./uoc-evidence/npm-audit.json');if(!a.metadata?.vulnerabilities)process.exit(1);console.log(a.metadata.vulnerabilities)"
+      - name: Prepare isolated environment
+        run: |
+          umask 077
+          for key in NEXTAUTH_SECRET JWT_SECRET CRON_SECRET; do
+            printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
+          done > uoc/dev/.env.dev
+          docker compose -f uoc/dev/compose.yaml --profile app config --quiet
+          docker compose -f uoc/dev/compose.yaml up -d mongo mongo-init
+          for i in {1..60}; do
+            if docker compose -f uoc/dev/compose.yaml exec -T mongo mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)'; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Clean dependency installation and schema validation
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app build --no-cache app
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app npx --no-install prisma validate
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app npx --no-install prisma db push --skip-generate
+      - name: Verify Phase 1 active isolation and HTTP startup
+        run: |
+          docker network inspect uoc-basalt-dev_isolated --format '{{.Internal}}' | grep -x true
+          docker compose -f uoc/dev/compose.yaml --profile app up -d app
+          for i in {1..90}; do
+            if curl --max-time 5 -fsS -o /dev/null http://127.0.0.1:3100/; then break; fi
+            sleep 3
+          done
+          curl --max-time 10 -fsS -o /dev/null http://127.0.0.1:3100/
+          docker compose -f uoc/dev/compose.yaml port app 3000 | grep -x '127.0.0.1:3100'
+          docker compose -f uoc/dev/compose.yaml exec -T app node -e "const net=require('net');const s=net.connect(443,'1.1.1.1');s.setTimeout(5000);s.on('connect',()=>{console.error('Unexpected external egress');s.destroy();process.exit(1)});s.on('error',()=>{console.log('External TCP denied');process.exit(0)});s.on('timeout',()=>{s.destroy();console.log('External TCP timed out');process.exit(0)})"
+      - name: Production compilation without schema push or seed
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app npm run build
+      - name: Upload dependency advisory report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uoc-phase2-dependency-audit
+          path: uoc-evidence/npm-audit.json
+          if-no-files-found: warn
+      - name: Clean up disposable environment
+        if: always()
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app ps -a || true
+          docker compose -f uoc/dev/compose.yaml --profile app down -v --remove-orphans || true
+          rm -f uoc/dev/.env.dev
