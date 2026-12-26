@@ -32,7 +32,10 @@ Mission: communicative and economic autonomy through accessible, agent-operated 
 | A08 | English-only locale inventory | Medium | 5 |
 ### Phase 1 acceptance
 - [x] Baseline identified and architecture decisions documented.
-- [ ] Branch and configuration committed and verified.
+- [x] Branch and configuration committed and verified by GitHub readback (initial commit 512f192a139fa80326954a3cf7ad1f7905258ff3).
 - [ ] Isolated runtime started and verified; no external services reachable.
 - [ ] Record environment and smoke-test evidence; then Phase 2.
 See dev/README.md. Runtime not yet verified; no installation or tests claimed.
+
+### Execution log — 2026-12-26
+GitHub branch created and README, Compose configuration and inert Cypress workflow read back successfully. Runtime blocker: available execution environment has no Docker executable and cannot resolve github.com for git clone. No runtime tests performed. Next action: use Docker-capable workstation/VM; verify Compose, replica set and isolation before Phase 2 installation validation.
