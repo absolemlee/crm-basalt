@@ -1,0 +1,101 @@
+name: UOC dependency remediation
+on:
+  push:
+    branches: ['uoc/dependency-remediation']
+    paths: ['.github/workflows/uoc-dependency-remediation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/uoc/dependency-remediation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Audit and stage compatible fixes without lifecycle scripts
+        run: |
+          mkdir -p /tmp/uoc-audit
+          npm audit --package-lock-only --json --audit > /tmp/uoc-audit/before.json || true
+          npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-audit/before-production.json || true
+          npm audit fix --package-lock-only --ignore-scripts --audit > /tmp/uoc-audit/fix.log 2>&1 || true
+          npm audit --package-lock-only --json --audit > /tmp/uoc-audit/after.json || true
+          npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-audit/after-production.json || true
+          node - <<'NODE'
+          const fs=require('fs');
+          for(const name of ['before','before-production','after','after-production']){
+            const a=JSON.parse(fs.readFileSync('/tmp/uoc-audit/'+name+'.json'));
+            if(!a.metadata?.vulnerabilities)throw Error('Audit unavailable: '+name);
+            console.log(name,JSON.stringify(a.metadata.vulnerabilities));
+            if(name.startsWith('after')) for(const [pkg,v] of Object.entries(a.vulnerabilities||{})) if(['critical','high'].includes(v.severity)) console.log(JSON.stringify({pkg,severity:v.severity,direct:v.isDirect,range:v.range,fix:v.fixAvailable}));
+          }
+          NODE
+          git diff --exit-code -- package.json
+          git diff --stat -- package-lock.json
+          git diff -- package-lock.json > /tmp/uoc-audit/lockfile.patch
+      - name: Commit candidate lockfile only to remediation branch
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name 'UOC remediation CI'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add package-lock.json
+            git commit -m 'Candidate: compatible npm security updates (unvalidated)'
+            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:refs/heads/uoc/dependency-remediation
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uoc-remediation-audit
+          path: /tmp/uoc-audit/
+  validate:
+    needs: candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          persist-credentials: false
+      - name: Prepare disposable database
+        run: |
+          umask 077
+          for key in NEXTAUTH_SECRET JWT_SECRET CRON_SECRET; do
+            printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
+          done > uoc/dev/.env.dev
+          docker compose -f uoc/dev/compose.yaml up -d mongo mongo-init
+          for i in {1..60}; do
+            if docker compose -f uoc/dev/compose.yaml exec -T mongo mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)'; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Validate candidate installation and schema
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app build app
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app npx --no-install prisma validate
+          docker compose -f uoc/dev/compose.yaml --profile app run --rm app npx --no-install prisma db push --skip-generate
+      - name: Validate application startup
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app up -d app
+          for i in {1..90}; do
+            if docker compose -f uoc/dev/compose.yaml exec -T app node -e "fetch('http://127.0.0.1:3000',{redirect:'manual'}).then(r=>{console.log('HTTP',r.status);process.exit(r.status===200?0:1)}).catch(()=>process.exit(1))"; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Cleanup
+        if: always()
+        run: |
+          docker compose -f uoc/dev/compose.yaml --profile app down -v --remove-orphans || true
+          rm -f uoc/dev/.env.dev
