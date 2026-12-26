@@ -36,6 +36,16 @@ jobs:
           npm install --package-lock-only --ignore-scripts --save-exact puppeteer@26.3.0 puppeteer-core@26.3.0 pdfjs-dist@6.5.438 sharp@0.35.6
           npm audit fix --package-lock-only --ignore-scripts --audit || true
           npm update --package-lock-only --ignore-scripts @fastify/busboy postcss tar undici || true
+          # Sixth iteration: scoped same-major PostCSS override; retain Mongo-compatible Prisma.
+          npm pkg set 'overrides.styled-components.postcss=>8.5.22 <9'
+          npm install --package-lock-only --ignore-scripts
+          npm ls postcss --all --package-lock-only > /tmp/uoc-consolidated/postcss-candidate.txt 2>&1 || true
+          # Registry compatibility evidence for remaining dependency families; no blind major overrides.
+          for pkg in @fastify/busboy undici @ai-sdk/provider-utils @ai-sdk/anthropic tar effect deepmerge-ts nodemailer next-auth @next-auth/prisma-adapter cheerio domutils parse5 exceljs unzipper @react-email/render; do
+            echo "=== $pkg ===" >> /tmp/uoc-consolidated/registry-compatibility.txt
+            npm view "$pkg@latest" version dependencies peerDependencies engines --json >> /tmp/uoc-consolidated/registry-compatibility.txt 2>&1 || true
+          done
+          cat /tmp/uoc-consolidated/registry-compatibility.txt
           npm audit --package-lock-only --json --audit > /tmp/uoc-consolidated/after.json || true
           npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-consolidated/after-production.json || true
           # Preserve advisory details and dependency paths for targeted remediation.
