@@ -36,6 +36,8 @@ jobs:
           npm install --package-lock-only --ignore-scripts --save-exact puppeteer@26.3.0 puppeteer-core@26.3.0 pdfjs-dist@6.5.438 sharp@0.35.6
           npm audit fix --package-lock-only --ignore-scripts --audit || true
           npm update --package-lock-only --ignore-scripts @fastify/busboy postcss tar undici || true
+          npm audit --package-lock-only --json --audit > /tmp/uoc-consolidated/after.json || true
+          npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-consolidated/after-production.json || true
           # Inventory remaining dependencies and blockchain references for individual replacement decisions.
           for pkg in @next-auth/prisma-adapter next-auth prisma @react-email/components @react-email/render nodemailer cheerio exceljs; do
             echo "=== $pkg ===" >> /tmp/uoc-consolidated/dependency-usage.txt
@@ -44,9 +46,7 @@ jobs:
           done
           git grep -inE 'thirdweb|walletconnect|surge\\.basalthq\\.com|x402|chargeFromWallet|chargeVaultedCard|validate402Payment|USDC|pay per second with ETH' -- '*.ts' '*.tsx' '*.js' '*.cjs' '*.mjs' > /tmp/uoc-consolidated/blockchain-residual.txt || true
           if git grep -nE "from ['\"]thirdweb(/[^'\"]*)?['\"]|require\\(['\"]thirdweb" -- '*.ts' '*.tsx' '*.js' '*.cjs' '*.mjs'; then exit 1; fi
-          node -e 'const l=require("./package-lock.json");if(Object.keys(l.packages||{}).some(p=>/(^|\\/)node_modules\\/thirdweb$/.test(p)))process.exit(1)'
-          npm audit --package-lock-only --json --audit > /tmp/uoc-consolidated/after.json || true
-          npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-consolidated/after-production.json || true
+          node -e 'const l=require("./package-lock.json");if(Object.keys(l.packages||{}).some(p=>p==="node_modules/thirdweb"||p.endsWith("/node_modules/thirdweb")))process.exit(1)'
           node - <<'NODE'
           for(const n of ['before','after','after-production']){
             const a=require('/tmp/uoc-consolidated/'+n+'.json');
@@ -79,6 +79,7 @@ jobs:
           done
           exit 1
       - name: Clean install and schema
+        id: install
         run: |
           docker compose --profile app build app
           docker compose --profile app run --rm app npx --no-install prisma validate
@@ -109,14 +110,20 @@ jobs:
       - name: Security and acceptance gate
         if: always()
         env:
+          INSTALL: ${{ steps.install.outcome }}
           COMPILE: ${{ steps.compile.outcome }}
           NETWORK: ${{ steps.network.outcome }}
           SMOKE: ${{ steps.smoke.outcome }}
         run: |
           node - <<'NODE'
-          const a=require('/tmp/uoc-consolidated/after.json').metadata.vulnerabilities;
-          console.log('Acceptance:',JSON.stringify({compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,audit:a}));
-          if(a.critical||a.high||[process.env.COMPILE,process.env.NETWORK,process.env.SMOKE].some(x=>x!=='success'))process.exit(1);
+          const fs=require('node:fs');
+          fs.mkdirSync('/tmp/uoc-consolidated',{recursive:true});
+          function audit(n){try{return JSON.parse(fs.readFileSync('/tmp/uoc-consolidated/'+n+'.json','utf8')).metadata.vulnerabilities||null}catch{return null}}
+          const a=audit('after'), p=audit('after-production');
+          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,audit:a,productionAudit:p};
+          fs.writeFileSync('/tmp/uoc-consolidated/acceptance.json',JSON.stringify(result,null,2));
+          console.log('Acceptance:',JSON.stringify(result));
+          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke].some(x=>x!=='success'))process.exit(1);
           NODE
       - uses: actions/upload-artifact@v4
         if: always()
