@@ -34,6 +34,7 @@ async function req(path,opts={},authenticated=true){
  const del=await req('/api/crm/contacts/'+contact.id,{method:'DELETE'});assert.equal(del.status,200);assert.equal(await db.crm_Contacts.findUnique({where:{id:contact.id}}),null);
  console.log('CRM lead read, contact create/persistence/delete passed');
  for(const path of ['/api/billing/surge/checkout','/api/v1/agent/purchase/test','/api/webhooks/surge','/api/surge-portal/test'])assert.equal((await req(path,{method:'POST'},false)).status,410,path);
- assert.equal((await req('/api/auth/thirdweb/is-logged-in',{},false)).status,404);
+ for(const method of ['GET','POST'])assert.equal((await req('/api/auth/thirdweb/is-logged-in',{method},false)).status,410);
+ assert.equal((await (await req('/api/auth/session')).json()).user?.id,user.id);
  console.log('Retired blockchain routes denied');
 })().catch(e=>{console.error(e.message);process.exitCode=1}).finally(()=>db.$disconnect());
