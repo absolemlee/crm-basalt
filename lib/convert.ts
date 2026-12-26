@@ -25,7 +25,7 @@ type ConvertFn = (input: Buffer, fileName?: string) => Promise<ConversionResult>
 
 // ── Image Conversions (sharp) ──
 
-const imgConvert = (format: keyof sharp.FormatEnum, mime: string, ext: string): ConvertFn =>
+const imgConvert = (format: "webp" | "png" | "tiff", mime: string, ext: string): ConvertFn =>
     async (input) => ({
         buffer: await sharp(input).toFormat(format).toBuffer(),
         mimeType: mime,
