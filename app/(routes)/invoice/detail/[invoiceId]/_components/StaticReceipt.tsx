@@ -1,9 +1,7 @@
 "use client";
 
-import React, { useState } from 'react';
+import React from 'react';
 import { CheckCircle2, Hash, Calendar, Wallet, CreditCard, ShieldCheck, Clock, ArrowUpRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { PaymentModal } from './PaymentModal';
 
 interface StaticReceiptProps {
     data: any;
@@ -12,7 +10,6 @@ interface StaticReceiptProps {
 }
 
 const StaticReceipt = ({ data, status, paymentUrl }: StaticReceiptProps) => {
-    const [modalOpen, setModalOpen] = useState(false);
     const isPaid = status === "PAID";
     const receipt = data?.receipt || data;
     const date = receipt?.createdAt ? new Date(receipt.createdAt).toLocaleString() : new Date().toLocaleString();
@@ -37,7 +34,7 @@ const StaticReceipt = ({ data, status, paymentUrl }: StaticReceiptProps) => {
                         {isPaid ? "Transaction Successful" : "Invoice Pending"}
                     </h2>
                     <p className="text-zinc-500 text-sm mb-6">
-                        {isPaid ? "Thank you for your payment" : "Waiting for payment via Surge Portal"}
+                        {isPaid ? "Thank you for your payment" : "Payment pending"}
                     </p>
 
                     <div className="text-4xl font-black text-white mb-8 tracking-tight">
@@ -45,22 +42,7 @@ const StaticReceipt = ({ data, status, paymentUrl }: StaticReceiptProps) => {
                     </div>
 
                     {!isPaid && paymentUrl && (
-                        <>
-                            <Button
-                                className="w-full bg-blue-600 hover:bg-blue-500 text-white mb-8 py-6 rounded-xl font-bold text-lg shadow-lg shadow-blue-600/20"
-                                onClick={() => setModalOpen(true)}
-                            >
-                                Pay via Apple Pay / Crypto <ArrowUpRight className="ml-2 w-5 h-5" />
-                            </Button>
-
-                            <PaymentModal
-                                open={modalOpen}
-                                onOpenChange={setModalOpen}
-                                url={paymentUrl}
-                                amount={receipt?.invoice_amount || receipt?.totalUsd || "0.00"}
-                                currency={receipt?.invoice_currency || "USD"}
-                            />
-                        </>
+                        <p className="mb-8 text-sm text-zinc-500">Legacy checkout is unavailable.</p>
                     )}
 
                     {/* Receipt Details Grid */}
@@ -102,7 +84,7 @@ const StaticReceipt = ({ data, status, paymentUrl }: StaticReceiptProps) => {
                             </div>
                             <div className={`flex justify-between items-center text-sm ${isPaid ? 'text-green-500/80' : 'text-zinc-500'}`}>
                                 <span className="flex items-center gap-2"><ShieldCheck className="w-3.5 h-3.5" /> Security</span>
-                                <span>{isPaid ? "Verified on Base" : "Encrypted (SSL)"}</span>
+                                <span>{isPaid ? "Recorded as paid" : "Pending"}</span>
                             </div>
                         </div>
                     </div>

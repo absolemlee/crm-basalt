@@ -5,7 +5,6 @@ import { getInvoice } from "@/actions/invoice/get-invoice";
 import { SurgeButton } from "./_components/SurgeButton";
 import { PaymentSuccessHandler } from "./_components/PaymentSuccessHandler";
 import StaticReceipt from "./_components/StaticReceipt";
-import { getSurgeReceipt } from "@/actions/invoice/get-surge-receipt";
 import { InvoiceHistory } from "./_components/InvoiceHistory";
 import { SendInvoiceButton } from "./_components/SendInvoiceButton";
 import { getInvoiceActivity } from "@/actions/invoice/get-invoice-activity";
@@ -29,11 +28,6 @@ const InvoiceDetailPage = async (props: InvoiceDetailProps) => {
   const invoiceData = await getInvoice(invoiceId);
   const activities = await getInvoiceActivity(invoiceId);
 
-  // Fetch Surge Receipt if PAID
-  let surgeReceipt = null;
-  if (invoiceData.payment_status === "PAID" && invoiceData.surge_payment_id) {
-    surgeReceipt = await getSurgeReceipt(invoiceId);
-  }
 
   return (
     <Container title={`Invoice ${invoiceData.invoice_number || invoiceId}`} description="Advanced Billing Interface" sticky>
@@ -94,12 +88,10 @@ const InvoiceDetailPage = async (props: InvoiceDetailProps) => {
         {/* Main Document View - Optimized Width */}
         <div className="flex-1 flex justify-center w-full min-h-[600px]">
           <div className="w-full bg-zinc-900/20 rounded-3xl overflow-hidden border border-zinc-800/50 relative shadow-2xl">
-            {invoiceData.payment_status === "PAID" && surgeReceipt ? (
-              <StaticReceipt data={surgeReceipt} status="PAID" />
-            ) : invoiceData.surge_payment_id ? (
+            {invoiceData.surge_payment_id ? (
               <StaticReceipt
                 data={invoiceData}
-                status="PENDING"
+                status={invoiceData.payment_status === "PAID" ? "PAID" : "PENDING"}
                 paymentUrl={invoiceData.surge_payment_link || undefined}
               />
             ) : invoiceData.invoice_file_url ? (

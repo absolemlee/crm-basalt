@@ -87,8 +87,8 @@ export const BillingModal = ({ isOpen, onClose }: BillingModalProps) => {
     const [loading, setLoading] = useState(false);
     const [currentPlanSlug, setCurrentPlanSlug] = useState<string>("FREE");
 
-    // Hard opt-in: Surge billing is only available when explicitly enabled
-    const surgeAvailable = process.env.NEXT_PUBLIC_SURGE_BILLING_ENABLED === "true";
+    // UOC Phase 2: blockchain settlement is retired regardless of inherited configuration.
+    const surgeAvailable = false;
 
     const filteredPlans = useMemo(() => {
         return PLANS_CONFIG.filter((p: any) => {
