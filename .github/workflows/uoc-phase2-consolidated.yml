@@ -40,6 +40,10 @@ jobs:
           npm pkg set 'overrides.styled-components.postcss=>8.5.22 <9'
           npm install --package-lock-only --ignore-scripts
           npm ls postcss --all --package-lock-only > /tmp/uoc-consolidated/postcss-candidate.txt 2>&1 || true
+          # Eighth iteration: validate the seventh-cycle auth candidate in the actual runtime.
+          npm install --package-lock-only --ignore-scripts --save-exact next-auth@4.24.15 nodemailer@11.4.0
+          npm ls next-auth nodemailer --all --package-lock-only > /tmp/uoc-consolidated/auth-candidate.txt 2>&1 || true
+          cat /tmp/uoc-consolidated/auth-candidate.txt
           # Registry compatibility evidence for remaining dependency families; no blind major overrides.
           for pkg in @fastify/busboy undici @ai-sdk/provider-utils @ai-sdk/anthropic tar effect deepmerge-ts nodemailer next-auth @next-auth/prisma-adapter cheerio domutils parse5 exceljs unzipper @react-email/render; do
             echo "=== $pkg ===" >> /tmp/uoc-consolidated/registry-compatibility.txt
@@ -99,6 +103,11 @@ jobs:
           probe auth next-auth@4.24.15 nodemailer@11.4.0 &
           probe email @react-email/render@2.3.2 &
           probe html cheerio@1.2.0 &
+          probe http @ai-sdk/anthropic@latest @ai-sdk/provider-utils@latest &
+          probe prisma prisma@6 @prisma/client@6 &
+          probe css postcss@latest &
+          probe archive exceljs@latest unzipper@0.12.5 &
+
           wait
           for f in /tmp/uoc-consolidated/probes/*.log; do echo "=== $f ==="; tail -25 "$f"; done
           node -e 'const fs=require("fs"),d="/tmp/uoc-consolidated/probes/";for(const f of fs.readdirSync(d).filter(x=>x.endsWith(".json")&&!x.endsWith("-lock.json"))){console.log(f,JSON.stringify(JSON.parse(fs.readFileSync(d+f)).metadata?.vulnerabilities))}'
