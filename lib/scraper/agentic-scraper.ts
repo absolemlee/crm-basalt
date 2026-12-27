@@ -1481,24 +1481,30 @@ export async function executeToolCall(toolName: string, args: any, context: any)
 
       if (!rawHtml) return { success: false, url: args.url, error: "Failed to load HTML" };
 
-      // Use cheerio to parse the DOM
-      const cheerio = await import("cheerio");
-      const $ = cheerio.load(rawHtml);
-      $('script, style, svg, path, iframe, noscript').remove();
-
+      // Parse static HTML without running scripts or fetching subresources.
+      const { JSDOM } = await import("jsdom");
+      const dom = new JSDOM(rawHtml);
       const cache: Record<string, string> = {};
-      cache['header'] = $('header').text() || '';
-      cache['footer'] = $('footer').text() || '';
-      cache['main'] = $('main').text() || $('body').text()?.substring(0, 10000) || '';
-      cache['#contact'] = $('.contact, .contact-us, #contact, address, .footer').text() || '';
+      let sublinks: string[] = [];
+      try {
+        const doc = dom.window.document;
+        doc.querySelectorAll('script, style, svg, path, iframe, noscript').forEach(el => el.remove());
+        const text = (selector: string) =>
+          Array.from(doc.querySelectorAll(selector), el => el.textContent || '').join('');
+        cache['header'] = text('header');
+        cache['footer'] = text('footer');
+        cache['main'] = text('main') || text('body').substring(0, 10000);
+        cache['#contact'] = text('.contact, .contact-us, #contact, address, .footer');
 
-      // Initialize domCache for this URL
-      context.domCache[urlObj] = cache;
-
-      const baseDomain = extractDomain(urlObj);
-      const sublinks = Array.from(new Set($('a[href]').map((i, el) => $(el).attr('href')).get()))
+        const baseDomain = extractDomain(urlObj);
+        sublinks = Array.from(new Set(Array.from(doc.querySelectorAll('a[href]'), el => el.getAttribute('href') || '')))
           .filter(h => h && (h.startsWith('/') || h.includes(baseDomain)))
-          .slice(0, 25); // cap at 25 links
+          .slice(0, 25);
+      } finally {
+        dom.window.close();
+      }
+
+      context.domCache[urlObj] = cache;
 
       try {
         const job = await (prismadbCrm as any).crm_Lead_Gen_Jobs.findUnique({

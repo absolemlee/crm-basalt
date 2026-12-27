@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { JSDOM } from 'jsdom';
 import { systemLogger } from "@/lib/logger";
 
 export type ParsedHtmlData = {
@@ -29,18 +29,21 @@ export function parseHtmlForBusinessData(html: string, url: string): ParsedHtmlD
     rawTextExcerpt: ""
   };
 
+  let dom: JSDOM | undefined;
   try {
-    const $ = cheerio.load(html);
+    // Default JSDOM options do not execute scripts or load resources.
+    dom = new JSDOM(html);
+    const doc = dom.window.document;
 
     // Basic Metadata
-    result.title = $('title').text().trim();
-    result.description = $('meta[name="description"]').attr('content') || "";
+    result.title = doc.title.trim();
+    result.description = doc.querySelector('meta[name="description"]')?.getAttribute('content') || "";
 
     // Cleanup useless tags to get clean text
-    $('script, style, noscript, iframe, svg, img, video, audio').remove();
+    doc.querySelectorAll('script, style, noscript, iframe, svg, img, video, audio').forEach(el => el.remove());
 
     // Text Content
-    const bodyText = $('body').text() || '';
+    const bodyText = doc.body?.textContent || '';
     // Normalize whitespace
     const cleanText = bodyText.replace(/\s+/g, ' ').trim();
     // Excerpt for AI
@@ -50,8 +53,8 @@ export function parseHtmlForBusinessData(html: string, url: string): ParsedHtmlD
     const seenEmails = new Set<string>();
     
     // 1. Mailto links with context
-    $('a[href^="mailto:"]').each((_, el) => {
-      const href = $(el).attr('href');
+    doc.querySelectorAll('a[href^="mailto:"]').forEach(el => {
+      const href = el.getAttribute('href');
       if (!href) return;
       const email = href.replace('mailto:', '').split('?')[0].toLowerCase();
       if (!email || !email.includes('@') || seenEmails.has(email)) return;
@@ -60,16 +63,16 @@ export function parseHtmlForBusinessData(html: string, url: string): ParsedHtmlD
 
       let name = "";
       let title = "";
-      const parent = $(el).closest("li, div, p, td, article, section, figure, .team-member, [class*='card'], [class*='person'], [class*='member']");
-      if (parent.length) {
-        const heading = parent.find("h1, h2, h3, h4, h5, strong, b, [class*='name']").first();
-        if (heading.length) {
-          const candidateName = heading.text().trim();
+      const parent = el.closest("li, div, p, td, article, section, figure, .team-member, [class*='card'], [class*='person'], [class*='member']");
+      if (parent) {
+        const heading = parent.querySelector("h1, h2, h3, h4, h5, strong, b, [class*='name']");
+        if (heading) {
+          const candidateName = (heading.textContent || "").trim();
           if (candidateName.length > 2 && candidateName.length < 60 && candidateName.split(" ").length >= 2) name = candidateName;
         }
-        const titleEl = parent.find("[class*='title'], [class*='role'], [class*='position'], small, .subtitle, em").first();
-        if (titleEl.length) {
-          const candidateTitle = titleEl.text().trim();
+        const titleEl = parent.querySelector("[class*='title'], [class*='role'], [class*='position'], small, .subtitle, em");
+        if (titleEl) {
+          const candidateTitle = (titleEl.textContent || "").trim();
           if (candidateTitle.length > 2 && candidateTitle.length < 80) title = candidateTitle;
         }
       }
@@ -111,8 +114,8 @@ export function parseHtmlForBusinessData(html: string, url: string): ParsedHtmlD
       baseUrlObj = null;
     }
 
-    $('a[href]').each((_, el) => {
-      const href = $(el).attr('href');
+    doc.querySelectorAll('a[href]').forEach(el => {
+      const href = el.getAttribute('href');
       if (!href) return;
       
       const lowerHref = href.toLowerCase();
@@ -143,6 +146,8 @@ export function parseHtmlForBusinessData(html: string, url: string): ParsedHtmlD
 
   } catch (error) {
     systemLogger.error(`[HTML_PARSER] Failed down-parsing for ${url}:`, error);
+  } finally {
+    dom?.window.close();
   }
 
   return result;

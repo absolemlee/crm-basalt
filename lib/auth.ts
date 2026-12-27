@@ -8,7 +8,6 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { comparePassword } from "@/lib/password-utils";
 import { newUserNotify } from "./new-user-notify";
-import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import { logActivityInternal } from "@/actions/audit";
 
 function getGoogleCredentials(): { clientId: string; clientSecret: string } {
@@ -27,7 +26,6 @@ function getGoogleCredentials(): { clientId: string; clientSecret: string } {
 
 export const authOptions: NextAuthOptions = {
   secret: process.env.JWT_SECRET,
-  //adapter: PrismaAdapter(prismadb),
   session: {
     strategy: "jwt",
     maxAge: 8 * 60 * 60, // SOC2: 8-hour session cap

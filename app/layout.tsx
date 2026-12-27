@@ -1,7 +1,6 @@
 import "./globals.css";
 
 import { Metadata } from "next";
-import { Inter } from "next/font/google";
 import Script from "next/script";
 
 import { ReactNode } from "react";
@@ -18,8 +17,6 @@ import { SWRSessionProvider } from "@/components/providers/swr-session-provider"
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { LearnProvider } from "@/components/providers/learn-provider";
-
-const inter = Inter({ subsets: ["latin"] });
 
 function getSafeBaseUrl(): string {
   const envUrl = process.env.NEXT_PUBLIC_APP_URL;
@@ -109,7 +106,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {/* Mobile browser chrome colors — matches app background for immersive feel */}
         <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
         <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-        <link rel="stylesheet" href="https://use.typekit.net/eur3bvn.css" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
@@ -121,7 +117,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           }}
         />
       </head>
-      <body className={inter.className} suppressHydrationWarning>
+      <body className="font-sans" suppressHydrationWarning>
         <Script id="microsoft-clarity" strategy="afterInteractive">
           {`
             (function(c,l,a,r,i,t,y){

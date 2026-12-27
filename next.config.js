@@ -5,7 +5,8 @@ const nextConfig = {
     "puppeteer-extra", 
     "puppeteer-extra-plugin-stealth", 
     "puppeteer", 
-    "@sparticuz/chromium"
+    "@sparticuz/chromium",
+    "jsdom"
   ],
   experimental: {
     serverActions: {
