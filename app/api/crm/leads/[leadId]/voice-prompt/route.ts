@@ -1,30 +1,30 @@
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
-import { getSessionAndTeam, validateResourceOwnership, unauthorizedResponse } from "@/lib/api-utils";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { isObjectId, leadScope } from "@/lib/tenant-policy";
 import { systemLogger } from "@/lib/logger";
 
 export async function POST(req: Request, props: { params: Promise<{ leadId: string }> }) {
   const params = await props.params;
-  const { error, teamInfo } = await getSessionAndTeam();
-  
-  if (error) return error;
+  const actor = await getCurrentUserTeamId();
+  if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+  if (!actor.teamId || actor.teamRole === "VIEWER") return new NextResponse("Forbidden", { status: 403 });
+  if (!isObjectId(params.leadId)) return new NextResponse("Invalid leadId", { status: 400 });
 
   try {
-    const { prompt } = await req.json();
+    const { prompt } = await req.json().catch(() => ({}));
+    if (prompt !== null && (typeof prompt !== "string" || prompt.length > 10000)) return new NextResponse("Invalid prompt", { status: 400 });
+    const where = { id: params.leadId, ...leadScope({ ...actor, teamId: actor.teamId }) };
 
     const lead = await prismadb.crm_Leads.findUnique({
-      where: { id: params.leadId },
+      where,
       select: { team_id: true, firstName: true, lastName: true }
     });
 
     if (!lead) return new NextResponse("Lead not found", { status: 404 });
 
-    if (!validateResourceOwnership(teamInfo!.teamId, lead.team_id, false)) {
-      return await unauthorizedResponse("POST", `crm_Leads:${params.leadId}`);
-    }
-
     await prismadb.crm_Leads.update({
-      where: { id: params.leadId },
+      where,
       data: { voice_prompt_override: prompt || null }
     });
     

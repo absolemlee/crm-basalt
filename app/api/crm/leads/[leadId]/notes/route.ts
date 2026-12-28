@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { isObjectId, leadScope } from "@/lib/tenant-policy";
 import { prismadb } from "@/lib/prisma";
 import { systemLogger } from "@/lib/logger";
 
@@ -9,30 +9,20 @@ import { systemLogger } from "@/lib/logger";
 type Params = { params: Promise<{ leadId: string }> };
 export async function GET(_req: Request, { params }: Params) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return new NextResponse("Unauthorized", { status: 401 });
+    const actor = await getCurrentUserTeamId();
+    if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+    if (!actor.teamId) return new NextResponse("Forbidden", { status: 403 });
 
     const { leadId } = await params;
-    if (!leadId) return new NextResponse("Missing leadId", { status: 400 });
+    if (!isObjectId(leadId)) return new NextResponse("Invalid leadId", { status: 400 });
 
-    const user = await prismadb.users.findUnique({
-      where: { id: session.user.id },
-      select: { is_admin: true, is_account_admin: true },
+    const lead = await prismadb.crm_Leads.findFirst({
+      where: { id: leadId, ...leadScope({ ...actor, teamId: actor.teamId }) }, select: { id: true },
     });
-    const isAdmin = !!(user?.is_admin || user?.is_account_admin);
-
-    if (!isAdmin) {
-      const lead = await prismadb.crm_Leads.findUnique({
-        where: { id: leadId },
-        select: { assigned_to: true },
-      });
-      if (!lead || lead.assigned_to !== session.user.id) {
-        return new NextResponse("Forbidden", { status: 403 });
-      }
-    }
+    if (!lead) return new NextResponse("Lead not found", { status: 404 });
 
     const notes = await prismadb.crm_Lead_Activities.findMany({
-      where: { lead: leadId, type: "note" },
+      where: { lead: leadId, type: "note", assigned_lead: { is: { team_id: actor.teamId } } },
       orderBy: { createdAt: "desc" as const },
       take: 50,
       select: { id: true, type: true, metadata: true, createdAt: true },
@@ -50,11 +40,12 @@ export async function GET(_req: Request, { params }: Params) {
 // Creates a lead activity of type "note" with metadata storing text and mentions.
 export async function POST(req: Request, { params }: Params) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return new NextResponse("Unauthorized", { status: 401 });
+    const actor = await getCurrentUserTeamId();
+    if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+    if (!actor.teamId) return new NextResponse("Forbidden", { status: 403 });
 
     const { leadId } = await params;
-    if (!leadId) return new NextResponse("Missing leadId", { status: 400 });
+    if (!isObjectId(leadId)) return new NextResponse("Invalid leadId", { status: 400 });
 
     const payload = await req.json().catch(() => ({}));
     const rawText = String(payload?.text ?? "");
@@ -64,27 +55,16 @@ export async function POST(req: Request, { params }: Params) {
       return new NextResponse("text is required", { status: 400 });
     }
 
-    // Restrict to assigned leads if not admin
-    const user = await prismadb.users.findUnique({
-      where: { id: session.user.id },
-      select: { is_admin: true, is_account_admin: true },
+    if (actor.teamRole === "VIEWER") return new NextResponse("Forbidden", { status: 403 });
+    const lead = await prismadb.crm_Leads.findFirst({
+      where: { id: leadId, ...leadScope({ ...actor, teamId: actor.teamId }) }, select: { id: true },
     });
-    const isAdmin = !!(user?.is_admin || user?.is_account_admin);
-
-    if (!isAdmin) {
-      const lead = await prismadb.crm_Leads.findUnique({
-        where: { id: leadId },
-        select: { assigned_to: true },
-      });
-      if (!lead || lead.assigned_to !== session.user.id) {
-        return new NextResponse("Forbidden", { status: 403 });
-      }
-    }
+    if (!lead) return new NextResponse("Lead not found", { status: 404 });
 
     await prismadb.crm_Lead_Activities.create({
       data: {
         lead: leadId,
-        user: session.user.id,
+        user: actor.userId,
         type: "note",
         metadata: {
           text: rawText.slice(0, 20000),
@@ -94,7 +74,7 @@ export async function POST(req: Request, { params }: Params) {
     });
 
     import("@/actions/quests/add-raw-xp")
-      .then((m) => m.addRawXP({ userId: session.user.id, xpAmount: 1, reason: "Logged CRM Note" }))
+      .then((m) => m.addRawXP({ userId: actor.userId, xpAmount: 1, reason: "Logged CRM Note" }))
       .catch((e) => systemLogger.warn(`[NOTES_GAMIFICATION] Failed to award XP: ${e?.message}`));
 
     import("@/actions/university/log-user-metric")

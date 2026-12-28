@@ -1,31 +1,33 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { isObjectId } from "@/lib/tenant-policy";
 import { prismadb } from "@/lib/prisma";
 
 type Params = { params: Promise<{ accountId: string }> };
 
 export async function GET(_req: Request, { params }: Params) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.id) return new NextResponse("Unauthorized", { status: 401 });
+        const actor = await getCurrentUserTeamId();
+        if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+        if (!actor.teamId) return new NextResponse("Forbidden", { status: 403 });
 
         const { accountId } = await params;
-        if (!accountId) return new NextResponse("Missing accountId", { status: 400 });
+        if (!isObjectId(accountId)) return new NextResponse("Invalid accountId", { status: 400 });
 
         // Find the account to get its email
         const account = await prismadb.crm_Accounts.findUnique({
-            where: { id: accountId },
+            where: { id: accountId, team_id: actor.teamId, ...(actor.isAdmin ? {} : { assigned_to: actor.userId }) },
             select: { email: true, additional_emails: true },
         });
 
+        if (!account) return new NextResponse("Account not found", { status: 404 });
         const accountEmails: string[] = [];
         if (account?.email) accountEmails.push(account.email);
         if (account?.additional_emails) accountEmails.push(...(account.additional_emails as string[]));
 
         // Find all leads linked to this account
         const leads = await prismadb.crm_Leads.findMany({
-            where: { accountsIDs: accountId },
+            where: { accountsIDs: accountId, team_id: actor.teamId },
             select: { id: true },
         });
 
@@ -34,7 +36,7 @@ export async function GET(_req: Request, { params }: Params) {
         // Also find leads by email match
         if (accountEmails.length > 0) {
             const leadsByEmail = await prismadb.crm_Leads.findMany({
-                where: { email: { in: accountEmails } },
+                where: { email: { in: accountEmails }, team_id: actor.teamId },
                 select: { id: true },
             });
             leadsByEmail.forEach((l: { id: string }) => {
@@ -49,7 +51,7 @@ export async function GET(_req: Request, { params }: Params) {
         if (accountEmails.length > 0) orConditions.push({ candidate_email: { in: accountEmails } });
 
         const items = await prismadb.crm_Outreach_Items.findMany({
-            where: { OR: orConditions },
+            where: { OR: orConditions, assigned_campaign: { is: { team_id: actor.teamId } } },
             orderBy: { createdAt: "desc" },
             take: 100,
             include: {

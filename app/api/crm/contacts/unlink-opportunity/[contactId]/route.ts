@@ -1,51 +1,28 @@
-import { authOptions } from "@/lib/auth";
 import { prismadb } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { isObjectId, contactMutationScope, leadScope } from "@/lib/tenant-policy";
 import { NextResponse } from "next/server";
 
-//Route to unlink contact from opportunity
 export async function PUT(req: Request, props: { params: Promise<{ contactId: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
-
-  if (!params.contactId) {
-    return new NextResponse("contact ID is required", { status: 400 });
-  }
-
-  const body = await req.json();
-
-  const { opportunityId } = body;
-
-  console.log(params.contactId, "contactId");
-  console.log(opportunityId, "opportunityId");
-
-  if (!opportunityId) {
-    return new NextResponse("opportunity ID is required", { status: 400 });
-  }
-
   try {
+    const actor = await getCurrentUserTeamId();
+    if (!actor) return new NextResponse("Unauthenticated", { status: 401 });
+    if (!actor.teamId || actor.teamRole === "VIEWER") return new NextResponse("Forbidden", { status: 403 });
+    const { contactId } = await props.params;
+    const body = await req.json().catch(() => null);
+    if (!isObjectId(contactId) || !isObjectId(body?.opportunityId)) return new NextResponse("Invalid IDs", { status: 400 });
+    const scope = { ...actor, teamId: actor.teamId };
+    const [contact, opportunity] = await Promise.all([
+      prismadb.crm_Contacts.findFirst({ where: { id: contactId, ...contactMutationScope(scope) }, select: { id: true } }),
+      prismadb.crm_Opportunities.findFirst({ where: { id: body.opportunityId, ...leadScope(scope) }, select: { id: true } }),
+    ]);
+    if (!contact || !opportunity) return new NextResponse("Record not found", { status: 404 });
     await prismadb.crm_Contacts.update({
-      where: {
-        id: params.contactId,
-      },
-      //Disconnect opportunity ID from contacts opportunityIds array
-      data: {
-        assigned_opportunities: {
-          disconnect: {
-            id: opportunityId,
-          },
-        },
-      },
+      where: { id: contact.id, ...contactMutationScope(scope) },
+      data: { assigned_opportunities: { disconnect: { id: opportunity.id } } },
     });
-  } catch (error) {
-    console.log(error);
-    return new NextResponse(
-      "[CONTACTS - UNLINK - PUT] - Error, somethings went wrong",
-      { status: 500 }
-    );
+    return NextResponse.json({ success: true });
+  } catch {
+    return new NextResponse("Internal Error", { status: 500 });
   }
-  return NextResponse.json("Hello World", { status: 200 });
 }

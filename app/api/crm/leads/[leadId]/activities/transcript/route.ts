@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { isObjectId, leadScope } from "@/lib/tenant-policy";
 import { prismadb } from "@/lib/prisma";
 import { systemLogger } from "@/lib/logger";
 
@@ -12,42 +12,37 @@ type Params = { params: Promise<{ leadId: string }> };
 
 export async function POST(req: Request, { params }: Params) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return new NextResponse("Unauthorized", { status: 401 });
+    const actor = await getCurrentUserTeamId();
+    if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+    if (!actor.teamId || actor.teamRole === "VIEWER") return new NextResponse("Forbidden", { status: 403 });
 
     const { leadId } = await params;
-    if (!leadId) return new NextResponse("Missing leadId", { status: 400 });
+    if (!isObjectId(leadId)) return new NextResponse("Invalid leadId", { status: 400 });
 
     const payload = await req.json().catch(() => null);
     const text = String(payload?.text || "").trim();
-    if (!text) return new NextResponse("Missing transcript text", { status: 400 });
+    if (!text || text.length > 20000) return new NextResponse("Missing transcript text", { status: 400 });
     const contactId = payload?.contactId ? String(payload.contactId) : undefined;
     const role = payload?.role ? String(payload.role) : undefined; // e.g., agent|customer|system
     const segmentAt = payload?.segmentAt ? Number(payload.segmentAt) : Date.now();
     const extra = payload?.extra || undefined;
 
-    // Determine admin privileges
-    const user = await prismadb.users.findUnique({
-      where: { id: session.user.id },
-      select: { is_admin: true, is_account_admin: true },
+    const lead = await prismadb.crm_Leads.findFirst({
+      where: { id: leadId, ...leadScope({ ...actor, teamId: actor.teamId }) }, select: { id: true },
     });
-    const isAdmin = !!(user?.is_admin || user?.is_account_admin);
-
-    // If not admin, verify the lead belongs to current user
-    if (!isAdmin) {
-      const lead = await prismadb.crm_Leads.findUnique({
-        where: { id: leadId },
-        select: { assigned_to: true },
+    if (!lead) return new NextResponse("Lead not found", { status: 404 });
+    if (contactId) {
+      if (!isObjectId(contactId)) return new NextResponse("Invalid contactId", { status: 400 });
+      const contact = await prismadb.crm_Contacts.findFirst({
+        where: { id: contactId, team_id: actor.teamId }, select: { id: true },
       });
-      if (!lead || lead.assigned_to !== session.user.id) {
-        return new NextResponse("Forbidden", { status: 403 });
-      }
+      if (!contact) return new NextResponse("Contact not found", { status: 404 });
     }
 
     const activity = await prismadb.crm_Lead_Activities.create({
       data: {
         lead: leadId,
-        user: session.user.id,
+        user: actor.userId,
         type: "call_transcript_segment",
         metadata: {
           text,
@@ -63,6 +58,6 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ saved: true, activity }, { status: 200 });
   } catch (error: any) {
     systemLogger.error("[LEAD_TRANSCRIPT_POST]", error?.message || error);
-    return new NextResponse(error?.message || "Internal Error", { status: 500 });
+    return new NextResponse("Internal Error", { status: 500 });
   }
 }

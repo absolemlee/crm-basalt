@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { isObjectId, leadScope } from "@/lib/tenant-policy";
 import { prismadb } from "@/lib/prisma";
 import { systemLogger } from "@/lib/logger";
 
@@ -12,32 +12,24 @@ import { systemLogger } from "@/lib/logger";
 export async function POST(_: Request, props: { params: Promise<{ leadId: string }> }) {
   const params = await props.params;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
+    const actor = await getCurrentUserTeamId();
+    if (!actor) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
+    if (!actor.teamId || actor.teamRole === "VIEWER") return new NextResponse("Forbidden", { status: 403 });
     const leadId = params.leadId;
-    if (!leadId) return new NextResponse("Missing leadId", { status: 400 });
+    if (!isObjectId(leadId)) return new NextResponse("Invalid leadId", { status: 400 });
 
     // Ensure lead exists and (if not admin) is assigned to the user
     const lead = await prismadb.crm_Leads.findUnique({
-      where: { id: leadId },
-      select: { id: true, assigned_to: true },
+      where: { id: leadId, ...leadScope({ ...actor, teamId: actor.teamId }) },
+      select: { id: true },
     });
     if (!lead) return new NextResponse("Lead not found", { status: 404 });
 
-    const user = await prismadb.users.findUnique({
-      where: { id: session.user.id },
-      select: { id: true, is_admin: true, is_account_admin: true },
-    });
-    const isAdmin = !!(user?.is_admin || user?.is_account_admin);
-    if (!isAdmin && lead.assigned_to !== session.user.id) {
-      return new NextResponse("Forbidden", { status: 403 });
-    }
-
     await prismadb.crm_Leads.update({
-      where: { id: leadId },
+      where: { id: leadId, ...leadScope({ ...actor, teamId: actor.teamId }) },
       data: {
         outreach_status: "IDLE" as any,
         outreach_sent_at: null as any,
@@ -50,7 +42,7 @@ export async function POST(_: Request, props: { params: Promise<{ leadId: string
     await prismadb.crm_Lead_Activities.create({
       data: {
         lead: leadId,
-        user: session.user.id,
+        user: actor.userId,
         type: "email_reset",
         metadata: { reason: "Manual reset by user" } as any,
       },
