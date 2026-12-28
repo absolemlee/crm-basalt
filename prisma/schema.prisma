@@ -1976,9 +1976,47 @@ model oauth_Authorization_Codes {
   scope           String?
   codeChallenge   String
   challengeMethod String   @default("S256")
+  teamId          String?  @db.ObjectId
+  sessionVersion  Int?
+  adminScope      Boolean?
+  namespace       String?
   expiresAt       DateTime @db.Date
   used            Boolean  @default(false)
   createdAt       DateTime @default(now()) @db.Date
+}
+
+model UocDelegatedIntent {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  intentHash String @unique
+  userId String @db.ObjectId
+  teamId String @db.ObjectId
+  sessionVersion Int
+  adminScope Boolean
+  clientId String
+  namespace String
+  redirectUri String
+  state String
+  codeChallenge String
+  scope String
+  expiresAt DateTime @db.Date
+  consumed Boolean @default(false)
+  @@unique([userId, clientId])
+}
+
+model UocDelegatedAccess {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash String @unique
+  userId String @db.ObjectId
+  teamId String @db.ObjectId
+  sessionVersion Int
+  adminScope Boolean
+  clientId String
+  namespace String
+  scope String
+  expiresAt DateTime @db.Date
+  revoked Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Date
+  @@index([userId, clientId])
 }
 
 // =============================================================================

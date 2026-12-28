@@ -125,7 +125,7 @@ const GROWTH_HEAVY = [
         desc: "Real-time AI voice conversation control.",
         routes: [
             { method: "POST", path: "/api/voice/engage/webhook", desc: "BasaltECHO event receiver" },
-            { method: "POST", path: "/api/oauth/token", desc: "BasaltECHO connection token" },
+            { method: "POST", path: "/api/oauth/token", desc: "Registered tenant read-only delegated token" },
         ]
     },
     {
