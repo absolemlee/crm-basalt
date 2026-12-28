@@ -8,7 +8,7 @@ const stable=(...s:string[])=>createHash("sha256").update(JSON.stringify(s)).dig
 export const ownerDocScope=(a:MailboxActor):Prisma.DocumentsWhereInput=>({team_id:a.teamId,...(a.isAdmin?{}:{OR:[{created_by_user:a.userId},{created_by_user:null,createdBy:a.userId}]})});
 export async function projectAccess(db:DB,a:MailboxActor,id:unknown,write=false){
     if(!isObjectId(id))return problem(400,"Invalid project");
-    const board=await db.boards.findFirst({where:{id,team_id:a.teamId,...(a.isAdmin?{}:{OR:[{user:a.userId},{createdBy:a.userId},...(!write?[{sharedWith:{has:a.userId}}]:[]),{project_members:{some:{user:a.userId,...(write?{role:{in:["MEMBER","LEAD"]}}:{})}}}]})},select:{id:true}});
+    const board=await db.boards.findFirst({where:{id,team_id:a.teamId,...(write?{status:{not:"ARCHIVED"}}:{}),...(a.isAdmin?{}:{OR:[{user:a.userId},{createdBy:a.userId},...(!write?[{sharedWith:{has:a.userId}}]:[]),{project_members:{some:{user:a.userId,role:{in:write?["MEMBER","LEAD"]:["MEMBER","LEAD","VIEWER"]}}}}]})},select:{id:true}});
     if(!board)return problem(404,"Project unavailable");
     return board;
 }

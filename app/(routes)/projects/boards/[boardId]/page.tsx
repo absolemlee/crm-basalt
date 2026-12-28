@@ -22,7 +22,7 @@ import { Lock } from "lucide-react";
 import BoardTabsContainer from "./components/BoardTabsContainer";
 import ProjectMembersPanel from "./components/ProjectMembersPanel";
 import { prismadb } from "@/lib/prisma";
-import { redirect } from "next/navigation";
+import { redirect,notFound } from "next/navigation";
 
 interface BoardDetailProps {
   params: Promise<{ boardId: string }>;
@@ -58,6 +58,7 @@ const BoardPage = async (props: BoardDetailProps) => {
 
   const { boardId } = params;
   const board: any = await getBoard(boardId);
+  if(!board?.board)notFound();
   const boards = await getBoards(user?.id!);
   const users: Users[] = await getActiveUsers();
   const sections: any = await getBoardSections(boardId);

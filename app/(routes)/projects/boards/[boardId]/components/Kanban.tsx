@@ -127,7 +127,7 @@ const Kanban = (props: any) => {
 
       try {
         await axios.put(`/api/projects/sections/reorder-sections`, {
-          list: newSections,
+          list: newSections.map((s:any)=>({id:s.id})),
         });
         toast({
           title: "Section moved",
