@@ -1,40 +1,14 @@
 import { NextResponse } from "next/server";
-import { prismadb } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import sendEmail from "@/lib/sendmail";
-import { systemLogger } from "@/lib/logger";
-
+import { accountHandler, requireAccount, updateAccount, accountAudit } from "@/lib/account-access";
 export async function POST(req: Request, props: { params: Promise<{ userId: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
-
-  try {
-    const user = await prismadb.users.update({
-      where: {
-        id: params.userId,
-      },
-      data: {
-        userStatus: "ACTIVE",
-      },
+    return accountHandler(async () => {
+        const { actor, target } = await requireAccount((await props.params).userId, "manage");
+        const user = await updateAccount(target, { userStatus: "ACTIVE", session_version: { increment: 1 } });
+        await accountAudit(actor, target, "ACCOUNT_ACTIVE");
+        try {
+            const sendEmail = (await import("@/lib/sendmail")).default;
+            await sendEmail({ to: user.email, subject: "Account activated", text: "Your account was activated. You may now sign in." });
+        } catch { console.error("[ACCOUNT_ACTIVATION_NOTIFICATION] Delivery failed"); }
+        return NextResponse.json(user);
     });
-
-    const message = `You account has been activated in ${process.env.NEXT_PUBLIC_APP_NAME} \n\n Your username is: ${user.email} \n\n Please login to ${process.env.NEXT_PUBLIC_APP_URL} \n\n Thank you \n\n ${process.env.NEXT_PUBLIC_APP_NAME}`;
-
-    await sendEmail({
-      from: process.env.EMAIL_FROM,
-      to: user.email,
-      subject: `Invitation to ${process.env.NEXT_PUBLIC_APP_NAME}`,
-      text: message,
-    });
-
-    return NextResponse.json(user);
-  } catch (error) {
-    systemLogger.error("[USER_ACTIVATE_POST]", error);
-    return new NextResponse("Initial error", { status: 500 });
-  }
 }

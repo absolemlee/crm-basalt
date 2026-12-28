@@ -1,37 +1,11 @@
 import { NextResponse } from "next/server";
-import { prismadb } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { logActivity } from "@/actions/audit";
-import { systemLogger } from "@/lib/logger";
-
+import { accountHandler, requireAccount, accountDeny, updateAccount, accountAudit } from "@/lib/account-access";
 export async function POST(req: Request, props: { params: Promise<{ userId: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
-
-  try {
-    const user = await prismadb.users.update({
-      where: {
-        id: params.userId,
-      },
-      data: {
-        is_admin: true,
-      },
+    return accountHandler(async () => {
+        const { actor, target } = await requireAccount((await props.params).userId, "manage");
+        if (!actor.platform) accountDeny();
+        const user = await updateAccount(target, { is_admin: true, session_version: { increment: 1 } });
+        await accountAudit(actor, target, "LEGACY_ADMIN_GRANTED");
+        return NextResponse.json(user);
     });
-
-    await logActivity(
-      "Activated Admin",
-      "User Management",
-      `Granted admin to ${user.email}`
-    );
-
-    return NextResponse.json(user);
-  } catch (error) {
-    systemLogger.error("[USER_ADMIN_ACTIVATE_POST]", error);
-    return new NextResponse("Initial error", { status: 500 });
-  }
 }

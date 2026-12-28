@@ -2,35 +2,22 @@ import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { hash } from "bcryptjs";
+import { requireAccount, accountHandler, accountDeny, updateAccount } from "@/lib/account-access";
 import { systemLogger } from "@/lib/logger";
 
 export async function PUT(req: Request, props: { params: Promise<{ userId: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-  const { name, username, account_name, lastKnownRegion } = await req.json();
-
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
-
-  if (!params.userId) {
-    return new NextResponse("No user ID provided", { status: 400 });
-  }
-
-  try {
-    const newUserPass = await prismadb.users.update({
-      data: {
-        name: name,
-        username: username,
-        account_name: account_name,
-        lastKnownRegion: lastKnownRegion,
-      },
-      where: {
-        id: params.userId,
-      },
-    });
-
+  return accountHandler(async () => {
+    const params = await props.params;
+    const { target } = await requireAccount(params.userId, "self");
+    const body = await req.json();
+    const data: Record<string, string | null> = {};
+    for (const field of ["name", "username", "account_name", "lastKnownRegion"]) {
+      if (body[field] !== undefined) {
+        if (body[field] !== null && (typeof body[field] !== "string" || body[field].length > 200)) accountDeny(400, "Invalid profile field");
+        data[field] = body[field];
+      }
+    }
+    const newUserPass = await updateAccount(target, data);
     import("@/actions/quests/add-raw-xp")
       .then((m) => m.grantOneTimeXP({
           userId: params.userId,
@@ -45,8 +32,5 @@ export async function PUT(req: Request, props: { params: Promise<{ userId: strin
       .catch((e) => systemLogger.warn(`[UPDATE_PROFILE] Failed to log user metric: ${e?.message}`));
 
     return NextResponse.json(newUserPass);
-  } catch (error) {
-    systemLogger.error("[UPDATE_USER_PROFILE_PUT]", error);
-    return new NextResponse("Initial error", { status: 500 });
-  }
+  });
 }

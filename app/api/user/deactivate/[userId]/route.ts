@@ -1,31 +1,10 @@
 import { NextResponse } from "next/server";
-import { prismadb } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { systemLogger } from "@/lib/logger";
-
+import { accountHandler, requireAccount, updateAccount, accountAudit } from "@/lib/account-access";
 export async function POST(req: Request, props: { params: Promise<{ userId: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
-
-  try {
-    const user = await prismadb.users.update({
-      where: {
-        id: params.userId,
-      },
-      data: {
-        session_version: { increment: 1 },
-        userStatus: "INACTIVE",
-      },
+    return accountHandler(async () => {
+        const { actor, target } = await requireAccount((await props.params).userId, "manage");
+        const user = await updateAccount(target, { userStatus: "INACTIVE", session_version: { increment: 1 } });
+        await accountAudit(actor, target, "ACCOUNT_INACTIVE");
+        return NextResponse.json(user);
     });
-
-    return NextResponse.json(user);
-  } catch (error) {
-    systemLogger.error("[USERACTIVATE_POST]", error);
-    return new NextResponse("Initial error", { status: 500 });
-  }
 }

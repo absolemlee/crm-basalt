@@ -322,7 +322,9 @@ export async function POST(req: Request) {
     // ... (Email logic remains same)
 
     return NextResponse.json({
-      ...user,
+      id: user.id,
+      email: user.email,
+      name: user.name,
       teamId: team.id,
       requiresPayment: !isFree,
       isFreemailAccount: isFreemail,

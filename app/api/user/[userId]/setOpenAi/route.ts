@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { encryptSecret } from "@/lib/encryption";
 import { logActivityInternal } from "@/actions/audit";
 import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { requireAccount } from "@/lib/account-access";
 import { systemLogger } from "@/lib/logger";
 
 export async function POST(req: Request, props: { params: Promise<{ userId: string }> }) {
@@ -17,6 +18,7 @@ export async function POST(req: Request, props: { params: Promise<{ userId: stri
 
   const userId = params.userId;
 
+  if (session.user.id !== userId || session.user.mustChangePassword) return new NextResponse("Forbidden", { status: 403 });
   if (!userId) {
     return new NextResponse("No userID, userId is required", { status: 401 });
   }
@@ -29,6 +31,7 @@ export async function POST(req: Request, props: { params: Promise<{ userId: stri
     });
   }
   try {
+    await requireAccount(userId, "self");
     const checkIfExist = await prismadb.openAi_keys.findFirst({
       where: {
         user: userId,
@@ -41,6 +44,7 @@ export async function POST(req: Request, props: { params: Promise<{ userId: stri
         const updateNotion = await prismadb.openAi_keys.update({
           where: {
             id: checkIfExist.id,
+            user: userId,
           },
           data: {
             api_key: encryptSecret(secretKey) || "",
@@ -53,7 +57,7 @@ export async function POST(req: Request, props: { params: Promise<{ userId: stri
           status: 200,
         });
       } catch (error) {
-        console.log(error);
+        return new NextResponse("Failed to update key", { status: 500 });
       }
     } else {
       const setOpenAiKey = await prismadb.openAi_keys.create({

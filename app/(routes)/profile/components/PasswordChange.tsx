@@ -21,8 +21,9 @@ import axios from "axios";
 import { useRouter } from "next/navigation";
 
 const FormSchema = z.object({
-  password: z.string().min(5).max(50),
-  cpassword: z.string().min(5).max(50),
+  currentPassword: z.string().min(1).max(128),
+  password: z.string().min(8).max(128),
+  cpassword: z.string().min(8).max(128),
 });
 
 export function PasswordChangeForm({ userId }: { userId: string }) {
@@ -35,6 +36,7 @@ export function PasswordChangeForm({ userId }: { userId: string }) {
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
     defaultValues: {
+      currentPassword: "",
       password: "",
       cpassword: "",
     },
@@ -68,6 +70,11 @@ export function PasswordChangeForm({ userId }: { userId: string }) {
         onSubmit={form.handleSubmit(onSubmit)}
         className="flex space-x-5 w-full p-5 items-end"
       >
+        <FormField
+          control={form.control}
+          name="currentPassword"
+          render={({ field }) => <FormItem className="w-1/3"><FormLabel>Current password</FormLabel><FormControl><Input type="password" autoComplete="current-password" disabled={isLoading} {...field} /></FormControl><FormMessage /></FormItem>}
+        />
         <FormField
           control={form.control}
           name="password"

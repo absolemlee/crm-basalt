@@ -1,63 +1,17 @@
 import { NextResponse } from "next/server";
+import { accountHandler, requireAccount, accountDeny, updateAccount, accountAudit } from "@/lib/account-access";
 import { prismadb } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { hash } from "bcryptjs";
-import { systemLogger } from "@/lib/logger";
-
+import { comparePassword, hashPassword } from "@/lib/password-utils";
 export async function PUT(req: Request, props: { params: Promise<{ userId: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-  const { password, cpassword } = await req.json();
-
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
-
-  // RBAC: Only the user themselves or an admin can change the password
-  const isSelf = session.user.id === params.userId;
-  const isAdmin = (session.user as any).isAdmin || (session.user as any).role === "PLATFORM_ADMIN";
-
-  if (!isSelf && !isAdmin) {
-    return new NextResponse("Forbidden: You can only change your own password", { status: 403 });
-  }
-
-  if (!params.userId) {
-    return new NextResponse("No user ID provided", { status: 400 });
-  }
-
-  if (!password || !cpassword) {
-    return new NextResponse("No password provided", { status: 400 });
-  }
-
-  if (password !== cpassword) {
-    return new NextResponse("Passwords do not match", { status: 400 });
-  }
-
-  if (session.user.email === "demo@basalthq.com") {
-    return new NextResponse(
-      "Hey, don't be a fool! There are so many works done! Thanks!",
-      {
-        status: 400,
-      }
-    );
-  }
-
-  try {
-    const newUserPass = await prismadb.users.update({
-      data: {
-                    session_version: { increment: 1 },
-
-        password: await hash(password, 10),
-      },
-      where: {
-        id: params.userId,
-      },
+    return accountHandler(async () => {
+        const { target, actor } = await requireAccount((await props.params).userId, "self");
+        const { password, cpassword, currentPassword } = await req.json();
+        if (typeof password !== "string" || password.trim().length < 8 || password.length > 128 || password !== cpassword) accountDeny(400, "Passwords must match and contain 8–128 characters");
+        if (target.email === "demo@basalthq.com") accountDeny();
+        const current = await prismadb.users.findUnique({ where: { id: target.id }, select: { password: true } });
+        if (!current?.password || typeof currentPassword !== "string" || currentPassword.length > 128 || !(await comparePassword(currentPassword.trim(), current.password))) accountDeny(403, "Current password is required");
+        await updateAccount(target, { password: await hashPassword(password.trim()), session_version: { increment: 1 }, resetToken: null, resetTokenExpires: null });
+        await accountAudit(actor, target, "PASSWORD_CHANGED");
+        return NextResponse.json({ success: true });
     });
-
-    return NextResponse.json(newUserPass);
-  } catch (error) {
-    systemLogger.error("[NEW_USERPASS_PUT]", error);
-    return new NextResponse("Initial error", { status: 500 });
-  }
 }

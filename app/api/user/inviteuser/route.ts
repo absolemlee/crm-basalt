@@ -12,38 +12,25 @@ import { hashPassword } from "@/lib/password-utils";
 import InviteUserEmail from "@/emails/InviteUser";
 import sendEmail from "@/lib/sendmail";
 import { render } from "@react-email/render";
+import { accountActor, accountHandler, accountDeny, publicAccountSelect, validateAccountModules } from "@/lib/account-access";
+import { canManageAccounts, canAssignAccountRole } from "@/lib/account-policy";
+import { canonicalEmail } from "@/lib/session-policy";
 import { systemLogger } from "@/lib/logger";
 import { verifyEmailIdentity } from "@/lib/aws/ses-verify";
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
-
-  const teamInfo = await getCurrentUserTeamId();
-  if (!teamInfo?.teamId) {
-    return NextResponse.json(
-      { error: "No active team found to invite user to." },
-      { status: 400 }
-    );
-  }
-
-  // SOC2 CC6.1 / A1.2: Check resource quotas before allowing invitation
-  if (teamInfo?.teamId) {
-    const { checkTeamQuota } = await import("@/lib/quota-service");
-    const quota = await checkTeamQuota(teamInfo.teamId, "USERS", teamInfo.userId);
-    if (!quota.allowed) {
-      return NextResponse.json({ error: quota.message }, { status: 403 });
-    }
-  }
-
+  return accountHandler(async () => {
+  const actor = await accountActor();
+  if (!canManageAccounts(actor) || !actor.effectiveTeamId) accountDeny();
+  const teamInfo = { teamId: actor.effectiveTeamId, userId: actor.id };
   try {
     const body = await req.json();
-    const { name, email, language, assigned_modules, role = "MEMBER" } = body;
+    const { name, language, role = "MEMBER" } = body;
+    const email = canonicalEmail(body.email);
+    if (!canAssignAccountRole(actor, role)) accountDeny();
+    const assigned_modules = await validateAccountModules(body.assigned_modules ?? [], teamInfo.teamId);
 
-    if (!name || !email || !language) {
+    if (typeof name !== "string" || !name || name.length > 200 || !email || language !== "en") {
       return NextResponse.json(
         { error: "Name, Email, and Language is required!" },
         {
@@ -54,54 +41,27 @@ export async function POST(req: Request) {
 
     const password = generateRandomPassword();
 
-    const origin = req.headers.get("origin");
-    const appUrl = origin || process.env.NEXT_PUBLIC_APP_URL;
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
     console.log("InviteUser Route - appUrl:", appUrl);
 
     const message = `You have been invited to ${process.env.NEXT_PUBLIC_APP_NAME} \n\n Your username is: ${email} \n\n Your password is: ${password} \n\n Please login to ${appUrl} \n\n Thank you \n\n ${process.env.NEXT_PUBLIC_APP_NAME}`;
 
     //Check if user already exists in local database
-    const checkexisting = await prismadb.users.findFirst({
-      where: {
-        email: email,
-      },
-    });
+    const checkexisting = await prismadb.users.findUnique({ where: { email }, select: { id: true } });
 
     if (checkexisting) {
-      // User exists. Instead of failing, move them to the new team.
-      try {
-        const user = await prismadb.users.update({
-          where: { id: checkexisting.id },
-          data: {
-            team_id: teamInfo.teamId,
-            team_role: role,
-            assigned_modules: assigned_modules || checkexisting.assigned_modules,
-          },
-        });
-
-        const existingMessage = `You have been added to a new team on ${process.env.NEXT_PUBLIC_APP_NAME}.\n\nPlease login to ${appUrl} to access your new team.\n\nThank you\n\n${process.env.NEXT_PUBLIC_APP_NAME}`;
-
-        // Send a notification email to the existing user
-        await sendEmail({
-          from: process.env.EMAIL_FROM,
-          to: user.email,
-          subject: `You have been added to a new team on ${process.env.NEXT_PUBLIC_APP_NAME}`,
-          text: existingMessage,
-          html: `<p>You have been added to a new team on <strong>${process.env.NEXT_PUBLIC_APP_NAME}</strong>.</p><p>Please <a href="${appUrl}">login</a> to access your new team dashboard.</p>`,
-        });
-
-        await logActivity(
-          "Added Existing User",
-          "User Management",
-          `Added existing user ${email} to team ${teamInfo.teamId}`
-        );
-
-        return NextResponse.json(user, { status: 200 });
-      } catch (err) {
-        systemLogger.error("[INVITE_EXISTING_USER]", err);
-        return new NextResponse("Error adding existing user to team", { status: 500 });
-      }
+      // Existing identities cannot be moved or promoted by an invitation.
+      return NextResponse.json({ error: "Existing account requires a separate authorized transfer process" }, { status: 409 });
     } else {
+  // SOC2 CC6.1 / A1.2: Check resource quotas before allowing invitation
+  if (teamInfo?.teamId) {
+    const { checkTeamQuota } = await import("@/lib/quota-service");
+    const quota = await checkTeamQuota(teamInfo.teamId, "USERS", teamInfo.userId);
+    if (!quota.allowed) {
+      return NextResponse.json({ error: quota.message }, { status: 403 });
+    }
+  }
+
       // New user creation
       let user;
       try {
@@ -119,13 +79,15 @@ export async function POST(req: Request) {
             password: await hashPassword(password),
             assigned_modules: assigned_modules || [],
             team_id: teamInfo.teamId, // Assign to the current team
-            team_role: role, // Default to MEMBER or provided role
+            team_role: role, // Validated below caller privilege
+            mustChangePassword: true,
           },
+          select: publicAccountSelect,
         });
       } catch (createErr: any) {
         systemLogger.error("[INVITE_USER] Failed to create user:", createErr?.message || createErr);
         return NextResponse.json(
-          { error: `Failed to create user: ${createErr?.message || "Unknown database error"}` },
+          { error: "Failed to create user" },
           { status: 500 }
         );
       }
@@ -138,7 +100,7 @@ export async function POST(req: Request) {
       try {
         const emailHtml = await render(
           InviteUserEmail({
-            invitedByUsername: session.user?.name! || "admin",
+            invitedByUsername: "Administrator",
             username: user?.name!,
             invitedUserPassword: password,
             userLanguage: "en",
@@ -178,7 +140,9 @@ export async function POST(req: Request) {
       return NextResponse.json(user, { status: 200 });
     }
   } catch (error) {
+    if (error instanceof (await import("@/lib/account-access")).AccountAccessError) throw error;
     systemLogger.error("[USERACTIVATE_POST]", error);
     return new NextResponse("Initial error", { status: 500 });
   }
+  });
 }

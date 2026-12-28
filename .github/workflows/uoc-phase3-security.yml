@@ -69,6 +69,7 @@ jobs:
           docker compose --profile app run --rm app node --import tsx uoc/dev/deal-policy-smoke.ts
           docker compose --profile app run --rm app node --import tsx uoc/dev/session-key-policy-smoke.ts
           docker compose --profile app run --rm app node --import tsx uoc/dev/tenant-db-policy-smoke.ts
+          docker compose --profile app run --rm app node --import tsx uoc/dev/account-policy-smoke.ts
           docker compose --profile app run --rm app npx --no-install prisma validate
           docker compose --profile app run --rm app npx --no-install prisma db push --skip-generate
       - name: Production compilation
@@ -125,6 +126,11 @@ jobs:
         if: steps.prisma.outcome == 'success'
         continue-on-error: true
         run: docker compose exec -T app node uoc/dev/mfa-challenge-smoke.cjs
+      - name: Account and administrator authorization regression
+        id: accounts
+        if: steps.mfa.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node uoc/dev/account-authorization-smoke.cjs
       - name: Security and acceptance gate
         if: always()
         env:
@@ -137,16 +143,17 @@ jobs:
           KEY: ${{ steps.key.outcome }}
           PRISMA: ${{ steps.prisma.outcome }}
           MFA: ${{ steps.mfa.outcome }}
+          ACCOUNTS: ${{ steps.accounts.outcome }}
         run: |
           node - <<'NODE'
           const fs=require('node:fs');
           fs.mkdirSync('/tmp/uoc-consolidated',{recursive:true});
           function audit(n){try{return JSON.parse(fs.readFileSync('/tmp/uoc-consolidated/'+n+'.json','utf8')).metadata.vulnerabilities||null}catch{return null}}
           const a=audit('after'), p=audit('after-production');
-          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,audit:a,productionAudit:p};
+          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,audit:a,productionAudit:p};
           fs.writeFileSync('/tmp/uoc-consolidated/acceptance.json',JSON.stringify(result,null,2));
           console.log('Acceptance:',JSON.stringify(result));
-          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa].some(x=>x!=='success'))process.exit(1);
+          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts].some(x=>x!=='success'))process.exit(1);
           NODE
       - uses: actions/upload-artifact@v4
         if: always()
