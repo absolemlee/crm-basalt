@@ -77,7 +77,7 @@ export default function FirstContactWizard({ leadId }: Props) {
             setEmailHtml(String(j.html || ""));
             setEmailCampaign(j.project || null); // Note: API might still return 'project' key for now
             setEmailResearchSummary(String(j.researchSummary || ""));
-            toast.success("Email preview generated");
+            toast.success(j.notice || "Email preview generated");
         } catch (e: any) {
             toast.error(e?.message || "Failed to generate email preview");
         } finally {
@@ -103,7 +103,7 @@ export default function FirstContactWizard({ leadId }: Props) {
             }
             const j = await res.json();
             setSmsBody(String(j.body || ""));
-            toast.success("SMS preview generated");
+            toast.success(j.notice || "SMS preview generated");
         } catch (e: any) {
             toast.error(e?.message || "Failed to generate SMS preview");
         } finally {

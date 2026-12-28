@@ -235,9 +235,9 @@ app/api/outreach/followup/[leadId]/route.ts,POST,true,true,true,true,true,outbou
 app/api/outreach/icon/route.ts,GET,false,false,false,false,false,unreviewed
 app/api/outreach/meeting/[leadId]/route.ts,GET,true,false,false,true,true,unreviewed
 app/api/outreach/open/[token]/route.ts,GET,false,false,false,true,true,direct-messaging-permissions-candidate
-app/api/outreach/preview/email/[leadId]/route.ts,POST,true,true,true,true,true,unreviewed
-app/api/outreach/preview/sms/[leadId]/route.ts,POST,true,false,true,true,true,unreviewed
-app/api/outreach/preview/template/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/outreach/preview/email/[leadId]/route.ts,POST,true,true,true,true,true,candidate-30-preview-boundary
+app/api/outreach/preview/sms/[leadId]/route.ts,POST,true,false,true,true,true,candidate-30-preview-boundary
+app/api/outreach/preview/template/route.ts,POST,true,true,false,true,true,candidate-30-preview-boundary
 app/api/outreach/prompt/compose/route.ts,POST,true,true,true,true,true,unreviewed
 app/api/outreach/reply/route.ts,POST,false,true,true,true,true,inbound-security-candidate
 app/api/outreach/reset/[leadId]/route.ts,POST,true,false,false,true,true,fourth_cycle_scope_change_pending_ci

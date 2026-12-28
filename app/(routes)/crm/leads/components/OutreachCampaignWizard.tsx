@@ -571,7 +571,7 @@ export default function OutreachCampaignWizard({
 
             const data = await res.json();
             setEmailPreview(data);
-            toast.success("Email preview generated");
+            toast.success(data.notice || "Email preview generated");
         } catch (error: any) {
             toast.error(error.message || "Failed to generate email preview");
         } finally {
@@ -610,7 +610,7 @@ export default function OutreachCampaignWizard({
 
             const data = await res.json();
             setSmsPreview(data);
-            toast.success("SMS preview generated");
+            toast.success(data.notice || "SMS preview generated");
         } catch (error: any) {
             toast.error(error.message || "Failed to generate SMS preview");
         } finally {

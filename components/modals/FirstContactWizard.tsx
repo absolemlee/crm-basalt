@@ -593,6 +593,7 @@ export default function FirstContactWizard({ isOpen, onClose, leadIds, leadData,
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
       setTemplatePreviewHtml(data.html || "");
+      if (data.notice) toast(data.notice);
     } catch (err) {
       console.error("Failed to render template preview:", err);
       setTemplatePreviewHtml('<div style="padding:20px;color:#ef4444;">Failed to load preview</div>');
