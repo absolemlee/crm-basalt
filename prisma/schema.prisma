@@ -5172,3 +5172,21 @@ model InboundWebhookReceipt {
   createdAt   DateTime @default(now()) @db.Date
   @@index([teamId, createdAt])
 }
+
+// Durable at-most-one automatic dispatch attempt per item and follow-up sequence.
+// A claimed or ambiguous attempt requires reconciliation, never blind retry.
+model OutboundDeliveryAttempt {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  key         String   @unique
+  teamId      String   @db.ObjectId
+  userId      String   @db.ObjectId
+  campaignId  String   @db.ObjectId
+  itemId      String   @db.ObjectId
+  recipientHash String
+  sequence    Int
+  status      String   @default("CLAIMED")
+  messageId   String?
+  createdAt   DateTime @default(now()) @db.Date
+  updatedAt   DateTime @updatedAt @db.Date
+  @@index([teamId, status])
+}

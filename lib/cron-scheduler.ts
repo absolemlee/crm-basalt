@@ -30,99 +30,12 @@ const JOB_EXECUTORS: Record<string, JobExecutor> = {
 };
 
 async function executeAutoFollowup(job: any): Promise<{ processed: number; errors: number }> {
-  const { prismadbCrm } = await import("@/lib/prisma-crm");
-
-  // Find eligible outreach items for this campaign
-  const campaignId = job.campaign_id;
-  if (!campaignId) return { processed: 0, errors: 0 };
-
-  const campaign = await (prismadbCrm as any).crm_Outreach_Campaigns.findUnique({
-    where: { id: campaignId },
-    select: {
-      id: true,
-      followup_enabled: true,
-      followup_delay_hours: true,
-      followup_max_count: true,
-      followup_prompt: true,
-      status: true,
-    },
-  });
-
-  if (!campaign || !campaign.followup_enabled || campaign.status !== "ACTIVE") {
-    return { processed: 0, errors: 0 };
-  }
-
-  const delayMs = (campaign.followup_delay_hours || 72) * 3600 * 1000;
-  const maxFollowups = campaign.followup_max_count || 2;
-  const cutoff = new Date(Date.now() - delayMs);
-
-  const eligibleItems = await (prismadbCrm as any).crm_Outreach_Items.findMany({
-    where: {
-      campaign_id: campaignId,
-      status: { in: ["SENT", "DELIVERED"] },
-      followup_count: { lt: maxFollowups },
-      sentAt: { lte: cutoff },
-    },
-    select: {
-      id: true,
-      lead: true,
-      followup_count: true,
-      candidate_email: true,
-      candidate_name: true,
-    },
-    take: 50, // Process in batches
-  });
-
-  let processed = 0;
-  let errors = 0;
-
-  for (const item of eligibleItems) {
-    try {
-      if (!item.lead) continue;
-
-      // Check lead status
-      const lead = await (prismadbCrm as any).crm_Leads.findUnique({
-        where: { id: item.lead },
-        select: { id: true, opt_out: true, status: true },
-      });
-
-      if (!lead || lead.opt_out || lead.status === "UNSUBSCRIBED") continue;
-
-      // Trigger follow-up via the existing endpoint logic
-      const followupRes = await fetch(
-        `${process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || "http://localhost:3000"}/api/outreach/followup/${item.lead}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${process.env.CRON_SECRET}`,
-          },
-          body: JSON.stringify({
-            campaignId,
-            promptOverride: campaign.followup_prompt || undefined,
-          }),
-        }
-      );
-
-      if (followupRes.ok) {
-        await (prismadbCrm as any).crm_Outreach_Items.update({
-          where: { id: item.id },
-          data: {
-            followup_count: (item.followup_count || 0) + 1,
-            next_followup_at: new Date(Date.now() + delayMs),
-          },
-        });
-        processed++;
-      } else {
-        errors++;
-      }
-    } catch (err: any) {
-      systemLogger.warn(`[CRON] Follow-up error for item ${item.id}: ${err?.message}`);
-      errors++;
-    }
-  }
-
-  return { processed, errors };
+  const { resolveMailboxActor } = await import("@/lib/mailbox-sync");
+  const { campaignBatch } = await import("@/lib/outbound-delivery");
+  if (!job.campaign_id || !job.team_id || !job.user_id) return { processed: 0, errors: 1 };
+  const actor = await resolveMailboxActor(job.user_id);
+  if (!actor || actor.teamId !== job.team_id) return { processed: 0, errors: 1 };
+  return campaignBatch("followup", { actor, campaignId: job.campaign_id });
 }
 
 async function executeEmailSync(_job: any): Promise<{ processed: number; errors: number }> {
@@ -281,11 +194,21 @@ export async function registerCronJob(params: {
     expiresAt,
   } = params;
 
+  const { resolveMailboxActor } = await import("@/lib/mailbox-sync");
+  const actor = await resolveMailboxActor(userId);
+  if (!actor || actor.teamId !== teamId || !["AUTO_FOLLOWUP","EMAIL_SYNC","DEAL_AGENT_CHECK","VOICE_BATCH"].includes(jobType) ||
+      !Number.isSafeInteger(intervalMs) || intervalMs < 60000 || intervalMs > 30*86400000 ||
+      (maxRuns !== undefined && (!Number.isSafeInteger(maxRuns) || maxRuns < 1 || maxRuns > 100000)) ||
+      (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()))) throw new Error("Invalid or unauthorized cron job");
+  if (["AUTO_FOLLOWUP","VOICE_BATCH"].includes(jobType) && !campaignId) throw new Error("Campaign required");
+  if (campaignId && !await prismadb.crm_Outreach_Campaigns.findFirst({ where: { id: campaignId, team_id: teamId,
+      ...(actor.isAdmin ? {} : { OR: [{ user: actor.userId }, { assigned_users: { has: actor.userId } }] }) }, select: { id: true } })) throw new Error("Unauthorized campaign");
   // Check for existing active job of same type for same campaign (prevent duplicates)
   if (campaignId) {
     const existing = await prismadb.crm_Cron_Jobs.findFirst({
       where: {
         campaign_id: campaignId,
+        team_id: teamId, user_id: userId,
         job_type: jobType,
         status: "ACTIVE",
       },

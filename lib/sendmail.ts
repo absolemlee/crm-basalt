@@ -41,7 +41,7 @@ export default async function sendEmail(
       region: process.env.AWS_REGION,
       credentials,
       requestHandler: new NodeHttpHandler({
-        httpsAgent: new Agent({ rejectUnauthorized: false }),
+        httpsAgent: new Agent({ rejectUnauthorized: true }),
       }),
     });
 
@@ -59,7 +59,7 @@ export default async function sendEmail(
         pass: process.env.EMAIL_PASSWORD,
       },
       tls: {
-        rejectUnauthorized: false
+        rejectUnauthorized: true
       }
     });
   }

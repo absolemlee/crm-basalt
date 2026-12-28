@@ -1,196 +1,52 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import {
-  getTeamCronJobs,
-  registerCronJob,
-  countActiveJobs,
-} from "@/lib/cron-scheduler";
+import { mailboxBrowserActor } from "@/lib/mailbox-connection";
+import { getTeamCronJobs, registerCronJob, countActiveJobs } from "@/lib/cron-scheduler";
 import { prismadb } from "@/lib/prisma";
-
-// ─── GET: List cron jobs for the current team ────────────────────────────────
+import { isObjectId } from "@/lib/tenant-policy";
 
 export async function GET(req: Request) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = await prismadb.users.findUnique({
-      where: { id: (session.user as any).id },
-      select: { id: true, team_id: true, is_admin: true },
-    });
-
-    if (!user?.team_id) {
-      return NextResponse.json({ error: "No team" }, { status: 400 });
-    }
-
-    const url = new URL(req.url);
-    const status = url.searchParams.get("status") || undefined;
-    const jobType = url.searchParams.get("type") || undefined;
-
-    const jobs = await getTeamCronJobs(user.team_id, {
-      status,
-      jobType,
-      // Non-admins only see their own jobs
-      userId: user.is_admin ? undefined : user.id,
-    });
-
-    const activeCount = await countActiveJobs(user.team_id);
-
-    return NextResponse.json({ jobs, activeCount });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Failed to fetch cron jobs" },
-      { status: 500 }
-    );
-  }
+    try {
+        const actor = await mailboxBrowserActor();
+        if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+        const url = new URL(req.url);
+        const jobs = await getTeamCronJobs(actor.teamId, { status: url.searchParams.get("status") || undefined, jobType: url.searchParams.get("type") || undefined,
+            userId: actor.isAdmin ? undefined : actor.userId });
+        return NextResponse.json({ jobs, activeCount: actor.isAdmin ? await countActiveJobs(actor.teamId) : jobs.filter((j:any)=>j.status==="ACTIVE").length });
+    } catch { return new NextResponse("Invalid job request", { status: 400 }); }
 }
-
-// ─── POST: Create a new cron job ─────────────────────────────────────────────
-
 export async function POST(req: Request) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = await prismadb.users.findUnique({
-      where: { id: (session.user as any).id },
-      select: { id: true, team_id: true },
-    });
-
-    if (!user?.team_id) {
-      return NextResponse.json({ error: "No team" }, { status: 400 });
-    }
-
-    const body = await req.json();
-    const {
-      jobType,
-      label,
-      campaignId,
-      intervalMs,
-      cronExpression,
-      maxRuns,
-      expiresAt,
-    } = body;
-
-    if (!jobType) {
-      return NextResponse.json(
-        { error: "jobType is required" },
-        { status: 400 }
-      );
-    }
-
-    // Future: enforce per-team limits here
-    // const activeCount = await countActiveJobs(user.team_id);
-    // const limit = await getTeamCronLimit(user.team_id);
-    // if (activeCount >= limit) return NextResponse.json({ error: "Cron job limit reached" }, { status: 429 });
-
-    const job = await registerCronJob({
-      teamId: user.team_id,
-      userId: user.id,
-      jobType,
-      label,
-      campaignId,
-      intervalMs: intervalMs || undefined,
-      cronExpression: cronExpression || undefined,
-      maxRuns: maxRuns || undefined,
-      expiresAt: expiresAt ? new Date(expiresAt) : undefined,
-    });
-
-    return NextResponse.json({ job });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Failed to create cron job" },
-      { status: 500 }
-    );
-  }
+    try {
+        const actor = await mailboxBrowserActor();
+        if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+        const body = await req.json();
+        if (!body || body.campaignId && !isObjectId(body.campaignId)) return new NextResponse("Invalid job request", { status: 400 });
+        const job = await registerCronJob({ teamId: actor.teamId, userId: actor.userId, jobType: body.jobType, label: typeof body.label === "string" ? body.label.slice(0,200) : undefined,
+            campaignId: body.campaignId, intervalMs: body.intervalMs, cronExpression: typeof body.cronExpression === "string" ? body.cronExpression.slice(0,200) : undefined,
+            maxRuns: body.maxRuns, expiresAt: body.expiresAt ? new Date(body.expiresAt) : undefined });
+        return NextResponse.json({ job });
+    } catch { return new NextResponse("Invalid or unauthorized job request", { status: 403 }); }
 }
-
-// ─── PATCH: Update job status (pause/resume/cancel) ──────────────────────────
-
 export async function PATCH(req: Request) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = await prismadb.users.findUnique({
-      where: { id: (session.user as any).id },
-      select: { id: true, team_id: true, is_admin: true },
-    });
-
-    if (!user?.team_id) {
-      return NextResponse.json({ error: "No team" }, { status: 400 });
-    }
-
-    const body = await req.json();
-    const { jobId, action, intervalMs } = body;
-
-    if (!jobId || !action) {
-      return NextResponse.json(
-        { error: "jobId and action required" },
-        { status: 400 }
-      );
-    }
-
-    // Verify ownership
-    const job = await prismadb.crm_Cron_Jobs.findUnique({
-      where: { id: jobId },
-    });
-
-    if (!job || job.team_id !== user.team_id) {
-      return NextResponse.json({ error: "Job not found" }, { status: 404 });
-    }
-
-    // Non-admins can only modify their own jobs
-    if (!user.is_admin && job.user_id !== user.id) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const updateData: any = {};
-
-    switch (action) {
-      case "pause":
-        updateData.status = "PAUSED";
-        break;
-      case "resume":
-        updateData.status = "ACTIVE";
-        updateData.next_run_at = new Date(
-          Date.now() + (job.interval_ms || 3600000)
-        );
-        updateData.error_count = 0; // Reset error count on resume
-        break;
-      case "cancel":
-        updateData.status = "COMPLETED";
-        break;
-      case "update_interval":
-        if (intervalMs && intervalMs >= 60000) {
-          updateData.interval_ms = intervalMs;
-          updateData.next_run_at = new Date(Date.now() + intervalMs);
-        }
-        break;
-      default:
-        return NextResponse.json(
-          { error: `Unknown action: ${action}` },
-          { status: 400 }
-        );
-    }
-
-    const updated = await prismadb.crm_Cron_Jobs.update({
-      where: { id: jobId },
-      data: updateData,
-    });
-
-    return NextResponse.json({ job: updated });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Failed to update cron job" },
-      { status: 500 }
-    );
-  }
+    try {
+        const actor = await mailboxBrowserActor();
+        if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+        const body = await req.json();
+        if (!isObjectId(body?.jobId)) return new NextResponse("Invalid job", { status: 400 });
+        const where = { id: body.jobId, team_id: actor.teamId, ...(actor.isAdmin ? {} : { user_id: actor.userId }) };
+        const job = await prismadb.crm_Cron_Jobs.findFirst({ where });
+        if (!job) return new NextResponse("Job not found", { status: 404 });
+        const data: any = {};
+        if (body.action === "pause") data.status = "PAUSED";
+        else if (body.action === "cancel") data.status = "COMPLETED";
+        else if (body.action === "resume" || body.action === "update_interval") {
+            const interval = body.action === "resume" ? job.interval_ms : body.intervalMs;
+            if (!Number.isSafeInteger(interval) || interval < 60000 || interval > 30*86400000) return new NextResponse("Invalid interval", { status: 400 });
+            if (job.campaign_id && !await prismadb.crm_Outreach_Campaigns.findFirst({ where: { id: job.campaign_id, team_id: actor.teamId,
+                ...(actor.isAdmin ? {} : { OR: [{ user: actor.userId }, { assigned_users: { has: actor.userId } }] }) }, select: { id: true } })) return new NextResponse("Forbidden", { status: 403 });
+            data.interval_ms = interval; data.next_run_at = new Date(Date.now()+interval);
+            if (body.action === "resume") { data.status = "ACTIVE"; data.error_count = 0; }
+        } else return new NextResponse("Invalid action", { status: 400 });
+        const updated = await prismadb.crm_Cron_Jobs.updateMany({ where, data });
+        return updated.count === 1 ? NextResponse.json({ job: await prismadb.crm_Cron_Jobs.findFirst({ where }) }) : new NextResponse("Job not found", { status: 404 });
+    } catch { return new NextResponse("Job update failed", { status: 503 }); }
 }

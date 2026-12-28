@@ -1,3 +1,4 @@
+import { resolveMailboxActor } from "@/lib/mailbox-sync";
 import { prismadb } from "@/lib/prisma";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { Resend } from "resend";
@@ -23,6 +24,12 @@ interface EmailOptions {
 }
 
 export async function sendTeamEmail(teamId: string, options: EmailOptions, purpose: "GENERAL" | "OUTREACH" | "INBOUND" = "GENERAL"): Promise<string | null> {
+    const team = await prismadb.team.findFirst({ where: { id: teamId, status: "ACTIVE" }, select: { id: true } });
+    if (!team) throw new Error("Active email tenant required");
+    if (options.senderId) {
+        const actor = await resolveMailboxActor(options.senderId);
+        if (!actor || actor.teamId !== teamId) throw new Error("Email sender tenant mismatch");
+    }
     // 1. Fetch Config for the requested purpose, fallback to GENERAL
     let config = await prismadb.teamEmailConfig.findUnique({
         where: { team_id_purpose: { team_id: teamId, purpose } }
@@ -64,7 +71,7 @@ export async function sendTeamEmail(teamId: string, options: EmailOptions, purpo
     if (config.provider === "AWS_SES") {
         if (!config.aws_access_key_id || !config.aws_secret_access_key) {
             console.error("[TeamEmail] Missing AWS Credentials");
-            return sendSystemEmail(options);
+            throw new Error("Team email credentials unavailable");
         }
 
         const ses = new aws.SES({
@@ -103,7 +110,7 @@ export async function sendTeamEmail(teamId: string, options: EmailOptions, purpo
     if (config.provider === "RESEND") {
         if (!config.resend_api_key) {
             console.error("[TeamEmail] Missing Resend API Key");
-            return sendSystemEmail(options);
+            throw new Error("Team email credentials unavailable");
         }
 
         const resend = new Resend(decryptSecret(config.resend_api_key) || config.resend_api_key);
@@ -164,5 +171,5 @@ export async function sendTeamEmail(teamId: string, options: EmailOptions, purpo
     }
 
     // Fallback if provider unknown
-    return await sendSystemEmail(options);
+    throw new Error("Configured team email provider not supported");
 }
