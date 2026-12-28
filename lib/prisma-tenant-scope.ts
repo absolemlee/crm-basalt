@@ -7,7 +7,7 @@ const SESSION_COOKIE = /^(?:__Secure-)?(?:next-auth|authjs)\.session-token(?:\.\
  * need explicit route/service authorization (API keys, cron, webhooks, setup).
  * We deliberately do not grant a tenant from a caller-supplied header.
  */
-export async function scopedPrismaOperation(model: string, operation: string, args: any, query: (args: any) => Promise<any>) {
+export async function scopedPrismaOperation(model: string, operation: string, args: any, query: (args: any) => Promise<any>): Promise<any> {
   if (!isTenantModel(model)) return query(args);
   let store;
   try {

@@ -5,8 +5,18 @@ import { prismadb } from "@/lib/prisma";
 import { verifyImpersonatedTeamId } from "@/lib/cookie-utils";
 import { canSelectTenant, isObjectId, isPlatformPrincipal, isTenantManager, normalizedTeamRole } from "@/lib/tenant-policy";
 
+export interface TeamContext {
+    teamId: string | null;
+    isGlobalAdmin: boolean;
+    isPlatformAdmin: boolean;
+    isImpersonating: boolean;
+    teamRole: string;
+    isAdmin: boolean;
+    userId: string;
+}
+
 /** Resolve the authenticated, active user and their authorized tenant context. */
-export const getCurrentUserTeamId = cache(async () => {
+export const getCurrentUserTeamId = cache(async (): Promise<TeamContext | null> => {
     const session = await getServerSession(authOptions);
     if (!isObjectId(session?.user?.id) || !session.user.email || (session as any).error) return null;
 
@@ -20,7 +30,7 @@ export const getCurrentUserTeamId = cache(async () => {
     });
     if (!user || user.userStatus !== "ACTIVE" || user.mustChangePassword || user.email.toLowerCase() !== session.user.email.toLowerCase()) return null;
     const platform = isPlatformPrincipal(user);
-    let effectiveTeamId = user.assigned_team?.status === "ACTIVE" ? user.assigned_team.id : null;
+    let effectiveTeamId: string | null = user.assigned_team?.status === "ACTIVE" ? user.assigned_team.id : null;
     let isImpersonating = false;
 
     try {
