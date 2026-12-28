@@ -31,8 +31,10 @@ async function main(){
  assert.match(process.env.DATABASE_URL||'',/^mongodb:\/\/mongo:27017\/uoc_dev\?replicaSet=uocdev$/);
  const path='/api/user/mfa/recovery',password='Synthetic-'+random(),s=secret();
  const team=await db.team.create({data:{name:'Synthetic Recovery',slug:'recovery-'+random(),subscription_plan:'STARTER'}});
- async function user(role='MEMBER'){return db.users.create({data:{email:random()+'@example.invalid',password:await bcrypt.hash(hash(password),12),userStatus:'ACTIVE',team_id:team.id,team_role:role,mfaEnabled:true,mfaSecret:s,mfaMethod:'TOTP'}})}
+ async function user(role='MEMBER'){return db.users.create({data:{email:randomBytes(16).toString('hex')+'@example.invalid',password:await bcrypt.hash(hash(password),12),userStatus:'ACTIVE',team_id:team.id,team_role:role,mfaEnabled:true,mfaSecret:s,mfaMethod:'TOTP'}})}
  const u=await user('ADMIN'),other=await user(),browser=client();
+ // Credential login canonicalizes email; fixtures must match the application's storage contract.
+ assert.equal(u.email,u.email.toLowerCase());assert.equal(other.email,other.email.toLowerCase());
  await stable();
  assert.equal(await login(browser,u,password,await code(s,-30)),u.id);
  assert.equal((await client()(path)).status,401);
