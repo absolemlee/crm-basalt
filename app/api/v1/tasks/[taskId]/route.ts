@@ -1,57 +1,6 @@
-import { NextRequest } from "next/server";
-import { prismadb } from "@/lib/prisma";
-import { requireApiKey } from "@/lib/api-key-auth";
-import { apiSuccess, apiError } from "@/lib/api-response";
-
-export async function GET(
-    req: NextRequest,
-    { params }: { params: Promise<{ taskId: string }> }
-) {
-    const { auth, error } = await requireApiKey(req);
-    if (error) return error;
-
-    try {
-        const { taskId } = await params;
-        const task = await prismadb.tasks.findFirst({
-            where: { id: taskId, team_id: auth!.tenantId },
-        });
-        if (!task) return apiError("NOT_FOUND", "Task not found", 404);
-        return apiSuccess(task);
-    } catch (err) {
-        console.error("[V1_TASK_GET]", err);
-        return apiError("INTERNAL_ERROR", "Failed to fetch task", 500);
-    }
-}
-
-export async function PUT(
-    req: NextRequest,
-    { params }: { params: Promise<{ taskId: string }> }
-) {
-    const { auth, error } = await requireApiKey(req);
-    if (error) return error;
-
-    try {
-        const { taskId } = await params;
-        const existing = await prismadb.tasks.findFirst({
-            where: { id: taskId, team_id: auth!.tenantId },
-        });
-        if (!existing) return apiError("NOT_FOUND", "Task not found", 404);
-
-        const body = await req.json();
-        const updated = await prismadb.tasks.update({
-            where: { id: taskId, team_id: auth!.tenantId },
-            data: {
-                ...(body.title !== undefined && { title: body.title }),
-                ...(body.description !== undefined && { description: body.description }),
-                ...(body.status !== undefined && { status: body.status }),
-                ...(body.priority !== undefined && { priority: body.priority }),
-                ...(body.due_date !== undefined && { due_date: new Date(body.due_date) }),
-            },
-        });
-
-        return apiSuccess(updated);
-    } catch (err) {
-        console.error("[V1_TASK_PUT]", err);
-        return apiError("INTERNAL_ERROR", "Failed to update task", 500);
-    }
-}
+import {prismadb} from "@/lib/prisma";
+import {apiSuccess} from "@/lib/api-response";
+import {keyHandler,ownedTask,taskView,updateTask,confirmKey} from "@/lib/v1-boundary";
+type P={params:Promise<{taskId:string}>};
+export async function GET(req:Request,{params}:P){const {taskId}=await params;return keyHandler(req,async a=>{const t=await taskView(prismadb,a,await ownedTask(prismadb,a,taskId));await confirmKey(prismadb,a);return apiSuccess(t);});}
+export async function PUT(req:Request,{params}:P){const {taskId}=await params;return keyHandler(req,a=>updateTask(req,a,taskId));}

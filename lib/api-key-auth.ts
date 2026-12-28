@@ -6,7 +6,7 @@ import { Redis } from "@upstash/redis";
 import { getCurrentUserTeamId } from "@/lib/team-utils";
 import { eligibleKeyIssuer, eligibleKeyPlan, extractApiKey } from "@/lib/api-key-policy";
 
-export interface ApiKeyAuth { tenantId: string; apiKeyId: string; }
+export interface ApiKeyAuth { tenantId: string; apiKeyId: string; issuerId: string; issuerVersion: number; }
 type KeyResult = { auth: ApiKeyAuth; status: 200 } | { auth: null; status: 401 | 429 | 503 };
 
 const redis = (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN)
@@ -54,12 +54,12 @@ export async function authorizeApiKey(req: Request | NextRequest): Promise<KeyRe
       let match = false;
       try { match = await bcrypt.compare(raw, candidate.key_hash); } catch { continue; }
       if (!match) continue;
-      const auth = { tenantId: candidate.tenant_id, apiKeyId: candidate.id };
+      const auth = { tenantId: candidate.tenant_id, apiKeyId: candidate.id, issuerId: candidate.created_by, issuerVersion: candidate.user.session_version };
       // API and cookie identities must not disagree. Existing database
       // extensions can otherwise replace an explicit API tenant with a session tenant.
       const browserActor = req.headers.get("cookie") ? await getCurrentUserTeamId() : null;
       const authCookie = /(?:^|;\s*)(?:__Secure-)?next-auth\.session-token(?:\.\d+)?=/.test(req.headers.get("cookie") || "");
-      if ((authCookie && !browserActor) || (browserActor && browserActor.teamId !== auth.tenantId) ||
+      if ((authCookie && !browserActor) || (browserActor && (browserActor.teamId !== auth.tenantId || browserActor.userId !== auth.issuerId || browserActor.isImpersonating)) ||
           !eligibleKeyIssuer(candidate.user, candidate.team, auth.tenantId) || !eligibleKeyPlan(candidate.team)) {
         await auditKey(req, auth, 401);
         return { auth: null, status: 401 };
