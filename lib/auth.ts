@@ -116,8 +116,8 @@ export const authOptions: NextAuthOptions = {
 
           // 1. Check TOTP 6-digit code (accept if user has TOTP configured, regardless of primary method)
           if (mfaCode && userAny.mfaSecret) {
-            const { verifyTotpToken } = await import("./mfa-utils");
-            const isValid = await verifyTotpToken(mfaCode, userAny.mfaSecret || "");
+            const { consumeTotpCode } = await import("./mfa-totp");
+            const isValid = await consumeTotpCode(user, mfaCode);
             if (!isValid) throw new Error("Invalid verification code");
           }
           // 2. Check Fallback / WebAuthn Token

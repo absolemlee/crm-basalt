@@ -1,4 +1,5 @@
-"use server";
+import "server-only";
+// Trust-boundary: only server routes/actions may author audit events.
 
 import { prismadb } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
@@ -6,6 +7,7 @@ import { authOptions } from "@/lib/auth";
 import { getCurrentUserTeamId } from "@/lib/team-utils";
 
 import { headers } from "next/headers";
+import { isObjectId } from "@/lib/tenant-policy";
 
 export async function logActivityInternal(
     userId: string,
@@ -26,14 +28,15 @@ export async function logActivityInternal(
                 resolvedUserId = user.id;
             } else {
                 // Can't resolve — skip logging rather than crash
-                console.warn(`[logActivityInternal] Could not resolve userId from email: ${userId}`);
+                console.warn("[logActivityInternal] Could not resolve actor");
                 return;
             }
         }
 
-        const headerList = await headers();
-        const ipAddress = headerList.get("x-forwarded-for") || headerList.get("x-real-ip") || "unknown";
-        const userAgent = headerList.get("user-agent") || "unknown";
+        if (!isObjectId(resolvedUserId) || (team_id != null && !isObjectId(team_id))) return;
+        const headerList = await headers().catch(() => null);
+        const ipAddress = (headerList?.get("x-forwarded-for") || headerList?.get("x-real-ip") || "unknown").slice(0, 200);
+        const userAgent = (headerList?.get("user-agent") || "unknown").slice(0, 512);
 
         await prismadb.systemActivity.create({
             data: {
@@ -59,10 +62,9 @@ export async function logActivity(
     try {
         const session = await getServerSession(authOptions);
         const userId = (session?.user as any)?.id;
-        const team_id = (session?.user as any)?.team_id;
-        if (!userId) return;
-
-        await logActivityInternal(userId, action, resource, details, team_id);
+        const teamInfo = await getCurrentUserTeamId();
+        if (!userId || !teamInfo || teamInfo.userId !== userId) return;
+        await logActivityInternal(userId, action, resource, details, teamInfo.teamId || undefined);
     } catch (error) {
         console.error("Failed to log activity:", error);
     }
@@ -74,7 +76,7 @@ export async function getRecentActivities(limit = 50) {
         twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
 
         const teamInfo = await getCurrentUserTeamId();
-        if (!teamInfo?.teamId) return [];
+        if (!teamInfo?.teamId || !teamInfo.isAdmin) return [];
 
         const activities = await prismadb.systemActivity.findMany({
             where: {
@@ -83,7 +85,7 @@ export async function getRecentActivities(limit = 50) {
                     gte: twoWeeksAgo
                 }
             },
-            take: limit,
+            take: Math.min(Math.max(Number.isSafeInteger(limit) ? limit : 50, 1), 100),
             orderBy: {
                 createdAt: "desc",
             },

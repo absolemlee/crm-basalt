@@ -1,119 +1,40 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prismadb } from "@/lib/prisma";
+import { accountHandler, accountDeny } from "@/lib/account-access";
+import { currentMfaUser, requireMfaReauthentication } from "@/lib/mfa-management";
+import { isTenantManager } from "@/lib/tenant-policy";
 import { logActivityInternal } from "@/actions/audit";
 
 export async function POST(req: Request) {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.email || !session?.user?.id) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    let method = "all";
-    try {
+    return accountHandler(async () => {
+        const user = await currentMfaUser();
         const body = await req.json();
-        method = body.method || "all";
-    } catch {
-        // No body = disable all (backwards compatible)
-    }
-
-    if (method === "totp") {
-        // ── Reset TOTP only ──
-        // Check if WebAuthn is still configured
-        const authenticatorCount = await prismadb.authenticator.count({
-            where: { userId: session.user.id },
+        if (!["totp", "webauthn", "all"].includes(body?.method)) accountDeny(400, "Select a factor");
+        const removeTotp = body.method !== "webauthn";
+        const removePasskeys = body.method !== "totp";
+        const remainingTotp = !removeTotp && !!user.mfaSecret;
+        const remainingPasskeys = !removePasskeys && user.authenticators.length > 0;
+        if (isTenantManager(user) && !remainingTotp && !remainingPasskeys) accountDeny(403, "Privileged accounts must retain a configured MFA factor");
+        await requireMfaReauthentication(user, body);
+        await prismadb.$transaction(async (tx: any) => {
+            const changed = await tx.users.updateMany({ where: { id: user.id, session_version: user.session_version, userStatus: "ACTIVE" }, data: {
+                mfaEnabled: remainingTotp || remainingPasskeys,
+                mfaMethod: remainingTotp ? "TOTP" : remainingPasskeys ? "WEBAUTHN" : "NONE",
+                ...(removeTotp ? { mfaSecret: null, mfaTotpLastStep: null } : {}),
+                mfaBackupCodes: null,
+                session_version: { increment: 1 },
+            } });
+            if (changed.count !== 1) accountDeny(409, "Account changed; retry");
+            if (removePasskeys) await tx.authenticator.deleteMany({ where: { userId: user.id } });
         });
-
-        await (prismadb.users as any).update({
-            where: { email: session.user.email },
-            data: {
-                mfaSecret: null,
-                // If WebAuthn is still configured, keep MFA enabled with WEBAUTHN as primary
-                ...(authenticatorCount > 0
-                    ? { mfaMethod: "WEBAUTHN" }
-                    : { mfaEnabled: false, mfaMethod: "NONE" }
-                ),
-            },
-        });
-
-        await logActivityInternal(
-            session.user.id, "MFA_TOTP_RESET", "Security",
-            "User reset TOTP authenticator app configuration.",
-            undefined
-        );
-
-    } else if (method === "webauthn") {
-        // ── Reset WebAuthn only ──
-        await prismadb.authenticator.deleteMany({
-            where: { userId: session.user.id },
-        });
-
-        // Check if TOTP is still configured
-        const user = await prismadb.users.findUnique({
-            where: { id: session.user.id },
-            select: { mfaSecret: true },
-        });
-
-        await (prismadb.users as any).update({
-            where: { email: session.user.email },
-            data: {
-                // If TOTP is still configured, keep MFA enabled with TOTP as primary
-                ...(user?.mfaSecret
-                    ? { mfaMethod: "TOTP" }
-                    : { mfaEnabled: false, mfaMethod: "NONE" }
-                ),
-            },
-        });
-
-        await logActivityInternal(
-            session.user.id, "MFA_WEBAUTHN_RESET", "Security",
-            "User reset WebAuthn/Passkey configuration.",
-            undefined
-        );
-
-    } else {
-        // ── Disable ALL MFA ──
-        // Delete all authenticator records
-        await prismadb.authenticator.deleteMany({
-            where: { userId: session.user.id },
-        });
-
-        const user = await (prismadb.users as any).update({
-            where: { email: session.user.email },
-            data: {
-                mfaEnabled: false,
-                mfaMethod: "NONE",
-                mfaSecret: null,
-            },
-        });
-
-        await logActivityInternal(
-            user.id, "MFA_DISABLED", "Security",
-            "User voluntarily disabled Multi-Factor Authentication.",
-            user.team_id || undefined
-        );
-
-        // SOC2 Critical Event Escalation Notification
-        try {
-            const sendEmail = (await import("@/lib/sendmail")).default;
-            await sendEmail({
-                to: user.email,
-                subject: "Security Alert: Multi-Factor Authentication Disabled",
-                text: `Multi-Factor Authentication (MFA) was just disabled on your account. If you did not perform this action, your account may be compromised. Please reset your password immediately.`,
-                html: `
-                    <div style="background-color: #fef2f2; border: 1px solid #fecaca; padding: 16px; border-radius: 8px;">
-                        <h2 style="color: #dc2626; margin-top: 0;">Security Alert</h2>
-                        <p>Multi-Factor Authentication (MFA) was just <strong>disabled</strong> on your account.</p>
-                        <p>If you did not perform this action, your account may be compromised. Please reset your password immediately.</p>
-                    </div>
-                `
-            });
-        } catch (emailError) {
-            console.error("Failed to send SOC2 MFA escalation email:", emailError);
+        await logActivityInternal(user.id, "MFA_FACTORS_CHANGED", "Security", "Removed factor: " + body.method, user.team_id || undefined);
+        if (!remainingTotp && !remainingPasskeys) {
+            try {
+                const sendEmail = (await import("@/lib/sendmail")).default;
+                await sendEmail({ to: user.email, subject: "Security Alert: Multi-Factor Authentication Disabled",
+                    text: "MFA was disabled on your account. If you did not perform this action, contact your administrator and reset your password." });
+            } catch { console.error("[MFA_CHANGE_NOTIFICATION] Delivery failed"); }
         }
-    }
-
-    return NextResponse.json({ success: true });
+        return NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
+    });
 }

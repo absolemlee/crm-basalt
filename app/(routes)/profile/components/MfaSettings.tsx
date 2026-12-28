@@ -9,7 +9,7 @@ import { Shield, Smartphone, Fingerprint, Loader2, CheckCircle2, AlertCircle } f
 import { useToast } from "@/components/ui/use-toast";
 import axios from "axios";
 import { Input } from "@/components/ui/input";
-import { startRegistration } from "@simplewebauthn/browser";
+import { startRegistration, startAuthentication } from "@simplewebauthn/browser";
 
 interface MfaSettingsProps {
     user: any;
@@ -22,6 +22,8 @@ export function MfaSettings({ user }: MfaSettingsProps) {
     const [mfaData, setMfaData] = useState<any>(null);
     const [setupStep, setSetupStep] = useState<"idle" | "totp">("idle");
     const [totpCode, setTotpCode] = useState("");
+    const [currentPassword, setCurrentPassword] = useState("");
+    const [existingCode, setExistingCode] = useState("");
     const [isTotpActive, setIsTotpActive] = useState(false);
     const [isWebauthnActive, setIsWebauthnActive] = useState(false);
 
@@ -42,15 +44,28 @@ export function MfaSettings({ user }: MfaSettingsProps) {
         fetchStatus();
     }, []);
 
+    const reauthentication = async () => {
+        if (!currentPassword) throw new Error("Enter your current password first.");
+        if (isTotpActive && existingCode.length === 6) return { currentPassword, existingCode };
+        if (isWebauthnActive) {
+            const { data: options } = await axios.post("/api/auth/mfa/webauthn/auth-options", { email: user.email, password: currentPassword });
+            const body = await startAuthentication({ optionsJSON: options });
+            const { data: proof } = await axios.post("/api/auth/mfa/webauthn/auth-verify", { email: user.email, challenge: options.challenge, body });
+            return { currentPassword, mfaToken: proof.mfaToken };
+        }
+        if (isTotpActive) throw new Error("Enter a fresh six-digit authenticator code.");
+        return { currentPassword };
+    };
+
     const fetchMfaSetup = async (type: string) => {
         setLoading(true);
         try {
             if (type === "totp") {
-                const res = await axios.get("/api/user/mfa/setup");
+                const res = await axios.post("/api/user/mfa/setup", await reauthentication());
                 setMfaData(res.data);
                 setSetupStep("totp");
             } else if (type === "webauthn") {
-                const res = await axios.get("/api/user/mfa/webauthn/register-options");
+                const res = await axios.post("/api/user/mfa/webauthn/register-options", await reauthentication());
                 const options = res.data;
                 const attResp = await startRegistration({ optionsJSON: options });
                 await axios.post("/api/user/mfa/webauthn/register-verify", {
@@ -62,13 +77,15 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                 router.refresh();
             }
         } catch (error: any) {
-            console.error("[MFA Setup Error]", error);
+            console.error("[MFA Setup Error]");
             toast({
                 variant: "destructive",
                 title: "Error",
                 description: error?.response?.data?.error || error?.message || "Failed to initiate MFA setup."
             });
         } finally {
+            setCurrentPassword("");
+            setExistingCode("");
             setLoading(false);
         }
     };
@@ -85,6 +102,7 @@ export function MfaSettings({ user }: MfaSettingsProps) {
             setIsTotpActive(true);
             setSetupStep("idle");
             setTotpCode("");
+            setMfaData(null);
             router.refresh();
         } catch {
             toast({
@@ -93,6 +111,8 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                 description: "The verification code is incorrect. Please try again."
             });
         } finally {
+            setCurrentPassword("");
+            setExistingCode("");
             setLoading(false);
         }
     };
@@ -100,7 +120,7 @@ export function MfaSettings({ user }: MfaSettingsProps) {
     const resetMethod = async (method: "totp" | "webauthn") => {
         setLoading(true);
         try {
-            await axios.post("/api/user/mfa/disable", { method });
+            await axios.post("/api/user/mfa/disable", { method, ...await reauthentication() });
             if (method === "totp") {
                 setIsTotpActive(false);
                 toast({ title: "Authenticator Reset", description: "You can set it up again anytime." });
@@ -112,6 +132,8 @@ export function MfaSettings({ user }: MfaSettingsProps) {
         } catch {
             toast({ variant: "destructive", title: "Error", description: "Failed to reset method." });
         } finally {
+            setCurrentPassword("");
+            setExistingCode("");
             setLoading(false);
         }
     };
@@ -119,7 +141,7 @@ export function MfaSettings({ user }: MfaSettingsProps) {
     const disableAll = async () => {
         setLoading(true);
         try {
-            await axios.post("/api/user/mfa/disable", { method: "all" });
+            await axios.post("/api/user/mfa/disable", { method: "all", ...await reauthentication() });
             toast({ title: "MFA Disabled", description: "All authentication methods have been removed." });
             setIsTotpActive(false);
             setIsWebauthnActive(false);
@@ -127,6 +149,8 @@ export function MfaSettings({ user }: MfaSettingsProps) {
         } catch {
             toast({ variant: "destructive", title: "Error", description: "Failed to disable MFA." });
         } finally {
+            setCurrentPassword("");
+            setExistingCode("");
             setLoading(false);
         }
     };
@@ -141,7 +165,7 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                         </div>
                         <div>
                             <CardTitle className="text-xl md:text-2xl font-black bg-gradient-to-r from-primary to-primary/50 bg-clip-text text-transparent italic tracking-tight uppercase leading-relaxed py-2 px-2">Multi-Factor Authentication</CardTitle>
-                            <CardDescription>Secure your account with NIST-compliant authentication factors.</CardDescription>
+                            <CardDescription>Secure your account with authenticator apps and passkeys.</CardDescription>
                         </div>
                     </div>
                     {isMfaEnabled ? (
@@ -157,6 +181,12 @@ export function MfaSettings({ user }: MfaSettingsProps) {
             </CardHeader>
 
             <CardContent className="pt-6 space-y-6">
+                {setupStep === "idle" && <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Confirm your password and, when configured, a fresh authenticator code or passkey before changing MFA. You may be asked to sign in again after a change.</p>
+                    <Input type="password" autoComplete="current-password" placeholder="Current password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} disabled={loading} />
+                    {isTotpActive && <Input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder={isWebauthnActive ? "Authenticator code (or leave blank for passkey)" : "Fresh authenticator code"} value={existingCode} onChange={e => setExistingCode(e.target.value.replace(/\D/g, ""))} disabled={loading} />}
+                </div>}
+
                 {setupStep === "idle" ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* TOTP Option */}
@@ -278,7 +308,7 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                         </div>
 
                         <div className="flex gap-3">
-                            <Button variant="ghost" onClick={() => setSetupStep("idle")}>Cancel</Button>
+                            <Button variant="ghost" onClick={() => { setSetupStep("idle"); setMfaData(null); setTotpCode(""); }}>Cancel</Button>
                             <Button onClick={verifyTotp} disabled={totpCode.length !== 6 || loading}>
                                 {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                                 Complete Setup

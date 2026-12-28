@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { prismadb } from "@/lib/prisma";
 import { isObjectId } from "@/lib/tenant-policy";
 
-type Purpose = "webauthn-auth" | "webauthn-register" | "webauthn-receipt";
+type Purpose = "webauthn-auth" | "webauthn-register" | "webauthn-receipt" | "totp-register";
 const keyFor = (id: string, purpose: Purpose) => id + ":" + purpose;
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const valid = (value: unknown): value is string =>

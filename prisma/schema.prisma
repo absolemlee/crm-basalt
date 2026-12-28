@@ -1338,6 +1338,7 @@ model Users {
   mfaEnabled      Boolean         @default(false)
   mfaMethod       MfaMethod       @default(NONE)
   mfaSecret       String? // For TOTP
+  mfaTotpLastStep Int? // Atomic accepted TOTP step, prevents reuse
   mfaPhone        String? // For SMS
   mfaBackupCodes  String? // JSON string of hashed backup codes
   session_version Int             @default(1)
@@ -5080,5 +5081,6 @@ model MfaChallenge {
   key            String   @unique
   value          String
   sessionVersion Int
+  attempts       Int      @default(0)
   expiresAt      DateTime @db.Date
 }

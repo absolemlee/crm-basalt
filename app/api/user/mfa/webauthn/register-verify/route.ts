@@ -3,14 +3,13 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { verifyWebAuthnRegistration } from "@/lib/mfa-utils";
 import { prismadb } from "@/lib/prisma";
+import { currentMfaUser } from "@/lib/mfa-management";
+import { logActivityInternal } from "@/actions/audit";
 import { consumeMfaChallenge } from "@/lib/mfa-challenge";
 
 export async function POST(req: Request) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.id || session.user.mustChangePassword) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        const user = await prismadb.users.findUnique({ where: { id: session.user.id } });
-        if (!user || user.userStatus !== "ACTIVE" || user.session_version !== session.user.session_version) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const user = await currentMfaUser();
         const { body, challenge } = await req.json();
         if (!body || !(await consumeMfaChallenge(user.id, user.session_version, "webauthn-register", challenge))) {
             return NextResponse.json({ error: "Verification failed" }, { status: 400 });
@@ -26,8 +25,9 @@ export async function POST(req: Request) {
             if (updated.count !== 1) throw new Error("Identity changed");
             await tx.authenticator.create({ data: { ...authenticator, userId: user.id } });
         });
+        await logActivityInternal(user.id, "MFA_PASSKEY_ENROLLED", "Security", "Passkey enrolled", user.team_id || undefined);
         return NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
-    } catch {
-        return NextResponse.json({ error: "WebAuthn registration verification failed" }, { status: 400 });
+    } catch (error: any) {
+        return NextResponse.json({ error: "WebAuthn registration verification failed" }, { status: error?.status === 401 ? 401 : 400 });
     }
 }

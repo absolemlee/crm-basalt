@@ -58,8 +58,8 @@ async function main(){
   const browser=client(), foreign=client(), anon=client(), passkey=credential();
   assert.equal(await login(browser,user,password),user.id);
   assert.equal(await login(foreign,other,password),other.id);
-  assert.equal((await anon(enroll+'register-options')).status,401);
-  const options=await(await browser(enroll+'register-options')).json();
+  assert.equal((await anon(enroll+'register-options',json({currentPassword:password}))).status,401);
+  const options=await(await browser(enroll+'register-options',json({currentPassword:password}))).json();
   assert.equal(options.authenticatorSelection.userVerification,'required');
   const fake=random();
   assert.equal((await browser(enroll+'register-verify',json({body:passkey.registration(fake),challenge:fake}))).status,400);

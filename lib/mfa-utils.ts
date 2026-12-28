@@ -44,14 +44,17 @@ export const generateQrCodeDataUrl = async (authUrl: string) => {
     return await QRCode.toDataURL(authUrl);
 };
 
-export const verifyTotpToken = async (token: string, secret: string) => {
-    const result = await verify({
-        ...commonOptions,
-        token,
-        secret
-    });
-    return result.valid;
+/** Verify a six-digit authenticator-app code, allowing only the current or
+ * immediately preceding time step. Return the verified step for atomic replay protection. */
+export const verifyTotpTimeStep = async (token: unknown, secret: string): Promise<number | null> => {
+    if (typeof token !== "string" || !/^\d{6}$/.test(token) || typeof secret !== "string" || !secret) return null;
+    try {
+        const result = await verify({ ...commonOptions, strategy: "totp", token, secret, epochTolerance: [30, 0] });
+        return result.valid && "timeStep" in result && Number.isSafeInteger(result.timeStep) ? result.timeStep : null;
+    } catch { return null; }
 };
+
+export const verifyTotpToken = async (token: string, secret: string) => (await verifyTotpTimeStep(token, secret)) !== null;
 
 // ─── SMS MFA ─────────────────────────────────────────────────────────────────
 

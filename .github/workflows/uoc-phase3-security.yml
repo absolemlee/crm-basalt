@@ -131,6 +131,13 @@ jobs:
         if: steps.mfa.outcome == 'success'
         continue-on-error: true
         run: docker compose exec -T app node uoc/dev/account-authorization-smoke.cjs
+      - name: TOTP and MFA factor-management regression
+        id: totp
+        if: steps.accounts.outcome == 'success'
+        continue-on-error: true
+        run: |
+          docker compose exec -T app node uoc/dev/totp-management-smoke.cjs
+          docker compose exec -T app node -e 'const fs=require("node:fs");const m=fs.readFileSync(".next/server/server-reference-manifest.json","utf8");if(m.includes("actions/audit"))throw Error("Audit mutation exported as a server action");console.log("Audit mutation module absent from server-reference manifest")'
       - name: Security and acceptance gate
         if: always()
         env:
@@ -144,16 +151,17 @@ jobs:
           PRISMA: ${{ steps.prisma.outcome }}
           MFA: ${{ steps.mfa.outcome }}
           ACCOUNTS: ${{ steps.accounts.outcome }}
+          TOTP: ${{ steps.totp.outcome }}
         run: |
           node - <<'NODE'
           const fs=require('node:fs');
           fs.mkdirSync('/tmp/uoc-consolidated',{recursive:true});
           function audit(n){try{return JSON.parse(fs.readFileSync('/tmp/uoc-consolidated/'+n+'.json','utf8')).metadata.vulnerabilities||null}catch{return null}}
           const a=audit('after'), p=audit('after-production');
-          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,audit:a,productionAudit:p};
+          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,audit:a,productionAudit:p};
           fs.writeFileSync('/tmp/uoc-consolidated/acceptance.json',JSON.stringify(result,null,2));
           console.log('Acceptance:',JSON.stringify(result));
-          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts].some(x=>x!=='success'))process.exit(1);
+          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp].some(x=>x!=='success'))process.exit(1);
           NODE
       - uses: actions/upload-artifact@v4
         if: always()
