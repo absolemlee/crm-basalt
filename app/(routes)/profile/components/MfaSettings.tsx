@@ -351,7 +351,7 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                 )}
             {oauthReady && <div className="space-y-3 border-t pt-4">
                 <h3 className="font-semibold">External login providers</h3>
-                <p className="text-sm text-muted-foreground">Link only after verifying your current password and existing factor. Accounts with local MFA or privileged roles must use local credentials until OAuth step-up is available.</p>
+                <p className="text-sm text-muted-foreground">Link only after verifying your current password and existing factor. Accounts with local MFA must verify an enrolled factor after provider authentication. Privileged accounts without MFA must use local credentials to enroll first.</p>
                 {Array.from(new Set([...oauthProviders, ...oauthLinks.map(link => link.provider)])).map(provider => {
                     const linked = oauthLinks.some(link => link.provider === provider);
                     return <div key={provider} className="flex items-center justify-between">

@@ -5,13 +5,19 @@ import { oauthMaySignIn } from "./session-policy";
 import { isTenantManager, isPlatformPrincipal } from "./tenant-policy";
 
 export const LINK_COOKIE = process.env.NEXTAUTH_URL?.startsWith("https://") ? "__Host-uoc-oauth-link" : "uoc-oauth-link";
-export async function resolveOAuthUser(identityKey: string) {
+export async function readLinkedOAuthUser(identityKey: string) {
     const link = await prismadb.oAuthIdentity.findUnique({ where: { identityKey } });
     if (!link) return null;
     const user = await prismadb.users.findUnique({ where: { id: link.userId }, include: { assigned_team: true, authenticators: true } });
-    // OAuth cannot replace local MFA, including stale factor configuration.
-    if (!user || !oauthMaySignIn(user) || user.mfaSecret || user.authenticators.length ||
-        isTenantManager(user) || (user.team_id && user.assigned_team?.status !== "ACTIVE" && !isPlatformPrincipal(user))) return null;
+    if (!user || user.userStatus !== "ACTIVE" || user.mustChangePassword ||
+        !Number.isSafeInteger(user.session_version) || user.session_version < 1 ||
+        (user.team_id && user.assigned_team?.status !== "ACTIVE" && !isPlatformPrincipal(user))) return null;
+    return user;
+}
+export async function resolveOAuthUser(identityKey: string) {
+    const user = await readLinkedOAuthUser(identityKey);
+    // Direct OAuth login must not replace any local factor or privileged MFA.
+    if (!user || !oauthMaySignIn(user) || user.mfaSecret || user.authenticators.length || isTenantManager(user)) return null;
     return user;
 }
 

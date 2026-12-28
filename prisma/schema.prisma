@@ -5106,3 +5106,17 @@ model OAuthLinkIntent {
   expiresAt      DateTime @db.Date
   @@unique([userId])
 }
+
+// One verified external-login callback, awaiting a local MFA factor.
+model OAuthStepIntent {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash      String   @unique
+  userId         String   @unique @db.ObjectId
+  identityKey    String
+  provider       String
+  namespace      String
+  sessionVersion Int
+  expiresAt      DateTime @db.Date
+  challengeHash  String?
+  receiptHash    String?
+}

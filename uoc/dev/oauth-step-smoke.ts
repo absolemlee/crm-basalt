@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import { providerNamespace, externalIdentityKey, hashOAuthValue } from "../../lib/oauth-policy";
+import { issueOAuthStep, readOAuthStep, cancelOAuthStep } from "../../lib/oauth-step";
+import { generateTotpSecret } from "../../lib/mfa-utils";
+const db = new PrismaClient();
+async function main() {
+    assert.match(process.env.DATABASE_URL || "", /^mongodb:\/\/mongo:27017\/uoc_dev\?replicaSet=uocdev$/);
+    const user = await db.users.create({ data: { email: randomBytes(8).toString("hex")+"@example.invalid", userStatus: "ACTIVE", mfaEnabled: true, mfaSecret: generateTotpSecret() } });
+    const provider = "google", ns = providerNamespace(provider, "synthetic-step")!;
+    const key = externalIdentityKey({ type:"oauth", provider, providerAccountId:randomBytes(16).toString("hex") },ns)!;
+    assert.equal(await issueOAuthStep(key,provider,ns),null);
+    await db.oAuthIdentity.create({ data: { userId:user.id, provider, identityKey:key } });
+    const token = await issueOAuthStep(key,provider,ns);
+    assert.ok(token);
+    const lookup = (p:string) => p === provider ? ns : null;
+    assert.equal((await readOAuthStep(token,lookup))?.user.id,user.id);
+    assert.equal(await readOAuthStep(token,()=>null),null);
+    assert.equal(await readOAuthStep(randomBytes(32).toString("base64url"),lookup),null);
+    const second = await issueOAuthStep(key,provider,ns);
+    assert.ok(second);
+    assert.equal(await readOAuthStep(token,lookup),null);
+    assert.equal((await readOAuthStep(second,lookup))?.intent.tokenHash,hashOAuthValue(second));
+    await db.users.update({where:{id:user.id},data:{session_version:{increment:1}}});
+    assert.equal(await readOAuthStep(second,lookup),null);
+    const third = await issueOAuthStep(key,provider,ns);
+    assert.ok(third);
+    await cancelOAuthStep(third);
+    assert.equal(await readOAuthStep(third,lookup),null);
+    console.log("Verified callback contract: linked identity only, namespace, token digest, replacement, version revocation and cancellation passed.");
+}
+main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await db.$disconnect(); const {prismadb}=await import("../../lib/prisma");await prismadb.$disconnect();});

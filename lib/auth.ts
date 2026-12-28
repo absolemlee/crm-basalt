@@ -7,7 +7,8 @@ import FacebookProvider from "next-auth/providers/facebook";
 import AppleProvider from "next-auth/providers/apple";
 import TwitterProvider from "next-auth/providers/twitter";
 import { supportedLoginProviders, providerNamespace, externalIdentityKey } from "./oauth-policy";
-import { resolveOAuthUser } from "./oauth-identity";
+import { resolveOAuthUser, readLinkedOAuthUser } from "./oauth-identity";
+import { issueOAuthStep, consumeOAuthStep, stepMethods } from "./oauth-step";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { comparePassword } from "@/lib/password-utils";
 import { logActivityInternal } from "@/actions/audit";
@@ -233,8 +234,21 @@ export function configuredNamespace(options: NextAuthOptions, provider: string) 
   return providerNamespace(provider, p?.options?.clientId ?? p?.clientId);
 }
 
-export function requestOAuthOptions(options: NextAuthOptions, linkToken: string | undefined, apple: boolean): NextAuthOptions {
+export function requestOAuthOptions(options: NextAuthOptions, linkToken: string | undefined, apple: boolean, stepToken: string | undefined, setStepToken: (token: string) => void): NextAuthOptions {
   let verifiedLogin: { identityKey: string; id: string; version: number } | null = null;
+  let steppedLogin: { identityKey: string; id: string; version: number } | null = null;
+  const lookup = (provider: string) => configuredNamespace(options, provider);
+  const stepProvider = CredentialsProvider({
+    id: "oauth-stepup", name: "OAuth MFA",
+    credentials: { code: { label: "Authenticator code", type: "text" }, receipt: { label: "Passkey receipt", type: "text" } },
+    async authorize(credentials) {
+      const result = await consumeOAuthStep(stepToken, lookup, credentials?.code, credentials?.receipt);
+      if (!result) return null;
+      steppedLogin = { identityKey: result.identityKey, id: result.user.id, version: result.user.session_version };
+      setStepToken("");
+      return { id: result.user.id, email: result.user.email, name: result.user.name };
+    },
+  });
   const original = options.callbacks!;
   const cookies = apple ? {
     ...options.cookies,
@@ -242,10 +256,11 @@ export function requestOAuthOptions(options: NextAuthOptions, linkToken: string 
     state: { name: "__Secure-next-auth.state", options: { httpOnly: true, sameSite: "none" as const, path: "/", secure: true, maxAge: 900 } },
     nonce: { name: "__Secure-next-auth.nonce", options: { httpOnly: true, sameSite: "none" as const, path: "/", secure: true, maxAge: 900 } },
   } : options.cookies;
-  return { ...options, cookies, callbacks: { ...original,
+  return { ...options, providers: [...options.providers, stepProvider], cookies, callbacks: { ...original,
     async signIn(args) {
       const account = args.account;
       if (account?.provider === "credentials") return original.signIn!(args);
+      if (account?.provider === "oauth-stepup") return !!steppedLogin && args.user.id === steppedLogin.id;
       if (!account) return false;
       const namespace = configuredNamespace(options, account.provider);
       const key = externalIdentityKey(account, namespace);
@@ -257,12 +272,25 @@ export function requestOAuthOptions(options: NextAuthOptions, linkToken: string 
         return new URL("/oauth-link/confirm", process.env.NEXTAUTH_URL).toString();
       }
       const local = await resolveOAuthUser(key);
-      if (!local) return false;
+      if (!local) {
+        const pending = await issueOAuthStep(key, account.provider, namespace);
+        if (!pending) return false;
+        setStepToken(pending);
+        return new URL("/oauth-stepup", process.env.NEXTAUTH_URL).toString();
+      }
       verifiedLogin = { identityKey: key, id: local.id, version: local.session_version };
       return true;
     },
     async jwt(args) {
       if (!args.user || args.account?.provider === "credentials") return original.jwt!(args);
+      if (args.account?.provider === "oauth-stepup") {
+        const local = steppedLogin && await readLinkedOAuthUser(steppedLogin.identityKey);
+        if (!local || local.id !== steppedLogin!.id || local.session_version !== steppedLogin!.version || !stepMethods(local).length) throw new Error("MFA session invalid");
+        bindLocalToken(args.token, local);
+        args.token.name = local.name;
+        args.token.picture = local.avatar;
+        return args.token;
+      }
       const local = verifiedLogin && await resolveOAuthUser(verifiedLogin.identityKey);
       if (!local || local.id !== verifiedLogin!.id || local.session_version !== verifiedLogin!.version) throw new Error("Session identity invalid");
       bindLocalToken(args.token, local);
@@ -272,6 +300,7 @@ export function requestOAuthOptions(options: NextAuthOptions, linkToken: string 
     },
   }, events: { ...options.events, async signIn(args) {
     if (args.account?.provider === "credentials") return options.events?.signIn?.(args);
-    if (verifiedLogin) await recordLocalLogin(verifiedLogin.id);
+    if (steppedLogin) await recordLocalLogin(steppedLogin.id);
+    else if (verifiedLogin) await recordLocalLogin(verifiedLogin.id);
   } } };
 }
