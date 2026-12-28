@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {identityTransition} from "../../lib/agents/uoc-identity";
+import {resolveCapability} from "../../lib/agents/uoc-registry";
+import {auditEvent} from "../../lib/agents/uoc-audit";
+const id="111111111111111111111111",owner="222222222222222222222222";
+const a={id,owner_id:owner,home_team_id:id,kind:"PERSONAL",status:"DISABLED",revision:0};
+assert.equal(identityTransition(a,owner,"ACTIVE",true).data.revision.increment,1);
+assert.throws(()=>identityTransition(a,id,"ACTIVE",true));
+assert.throws(()=>identityTransition({...a,status:"REVOKED"},owner,"ACTIVE",true));
+assert.throws(()=>identityTransition(a,owner,"ACTIVE",false));
+assert.deepEqual(resolveCapability("synthetic.echo",1).input.parse({text:"x"}),{text:"x"});
+assert.throws(()=>resolveCapability("synthetic.echo",2));
+assert.throws(()=>resolveCapability("unknown",1));
+const e={agent_id:id,actor_id:owner,team_id:id,resource_id:id,capability:"synthetic.echo",version:1,decision:"AUTHORIZED",correlation_id:"123e4567-e89b-42d3-a456-426614174000",at:new Date()};
+assert.deepEqual(auditEvent(e),e);
+assert.throws(()=>auditEvent({...e,secret:"not allowed"}));
+console.log("Parallel identity, registry and audit policy fixtures passed");
