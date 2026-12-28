@@ -5162,3 +5162,13 @@ model MailboxConnectionIntent {
   @@unique([userId, provider])
   @@index([expiresAt])
 }
+
+// Immutable deduplication marker for authenticated provider events.
+model InboundWebhookReceipt {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  eventKey    String   @unique
+  teamId      String   @db.ObjectId
+  kind        String
+  createdAt   DateTime @default(now()) @db.Date
+  @@index([teamId, createdAt])
+}
