@@ -205,14 +205,14 @@ export async function resumeWorkflowExecution(executionId: string) {
     if (!execution || execution.status !== ExecutionStatus.RUNNING) return;
     if (!execution.scheduled_at || execution.scheduled_at > new Date()) return; // Not yet time
 
-    // Clear the scheduled_at and re-run from current_node
-    await prismadb.crm_Workflow_Execution.update({
-        where: { id: executionId },
-        data: { scheduled_at: null },
+    // Phase 4 containment: the legacy engine starts at the trigger and cannot
+    // safely reconstruct the pending queue. Preserve evidence and fail closed
+    // until durable checkpoint/resume semantics are implemented.
+    await prismadb.crm_Workflow_Execution.updateMany({
+        where: { id: executionId, status: ExecutionStatus.RUNNING, scheduled_at: execution.scheduled_at },
+        data: { status: ExecutionStatus.FAILED, scheduled_at: null,
+            error: "Automatic resume disabled: checkpoint review required", completedAt: new Date() },
     });
-
-    // Re-run the engine — it will pick up from current_node
-    await runWorkflowEngine(executionId);
 }
 
 // ── Node Execution ──────────────────────────────────────────────────────────
