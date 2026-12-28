@@ -3064,6 +3064,9 @@ model MediaItem {
   updatedAt DateTime @updatedAt
 
   userId String? @db.ObjectId // Uploader
+  uocTeamId String? @db.ObjectId
+  uocAssetId String? @db.ObjectId
+  @@index([uocTeamId, userId])
 }
 
 // =============================================================================

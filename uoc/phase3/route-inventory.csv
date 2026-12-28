@@ -5,7 +5,7 @@ app/api/admin/activateModule/[moduleId]/route.ts,POST,true,true,false,true,true,
 app/api/admin/allocations/route.ts,GET POST,true,false,true,true,true,unreviewed
 app/api/admin/api-keys/[keyId]/route.ts,DELETE,true,false,true,true,true,third_cycle_gate_passed_scope_change
 app/api/admin/api-keys/route.ts,POST,true,false,true,true,true,third_cycle_gate_passed_scope_change
-app/api/admin/brand/route.ts,GET POST DELETE,true,false,true,true,true,unreviewed
+app/api/admin/brand/route.ts,GET POST DELETE,true,false,true,true,true,cycle33-candidate
 app/api/admin/deactivateModule/[moduleId]/route.ts,POST,true,true,false,true,true,unreviewed
 app/api/admin/email-config/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/admin/initModules/route.ts,POST,true,true,false,true,false,unreviewed
@@ -21,7 +21,7 @@ app/api/ai/generate-text/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/ai/generate-voice-prompt/route.ts,POST,true,false,true,false,false,unreviewed
 app/api/ai/huggingface/models/route.ts,GET,false,false,false,false,false,unreviewed
 app/api/ai/score/route.ts,POST,true,false,true,false,false,unreviewed
-app/api/ai/scrape-brand/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/ai/scrape-brand/route.ts,POST,true,false,true,true,true,cycle33-candidate
 app/api/ai/summarize-conversation/route.ts,POST,true,false,true,false,false,unreviewed
 app/api/ai/tokens/balance/route.ts,GET,true,false,true,false,false,unreviewed
 app/api/analytics/track/route.ts,POST,false,false,false,true,true,unreviewed
@@ -211,7 +211,7 @@ app/api/invoice/rossum/get-rossum-token/route.ts,GET,true,false,false,false,fals
 app/api/invoice/send-by-email/[invoiceId]/route.ts,GET,true,false,true,true,false,unreviewed
 app/api/lists/route.ts,GET,true,true,true,true,false,unreviewed
 app/api/media/[...key]/route.ts,GET,false,true,false,false,false,candidate-31-private-storage
-app/api/media/route.ts,POST GET PUT DELETE,true,false,false,true,true,unreviewed
+app/api/media/route.ts,POST GET PUT DELETE,true,false,false,true,true,cycle33-candidate
 app/api/messages/[messageId]/route.ts,PATCH DELETE,true,false,false,true,true,direct-messaging-permissions-candidate
 app/api/messages/route.ts,GET POST,true,false,true,true,true,direct-messaging-permissions-candidate
 app/api/messages/unread/route.ts,GET,true,false,true,true,false,direct-messaging-permissions-candidate
@@ -258,9 +258,9 @@ app/api/portal/route.ts,GET POST,true,false,false,true,true,candidate-29-portal-
 app/api/portal/send-notification/route.ts,POST,true,false,false,true,true,candidate-29-portal-boundary
 app/api/portals/check-slug/route.ts,GET,true,false,false,true,false,unreviewed
 app/api/profile/outreach-prompt/route.ts,GET POST,true,false,false,true,true,unreviewed
-app/api/profile/resources/route.ts,GET POST,true,false,false,true,true,unreviewed
-app/api/profile/signature/route.ts,GET POST,true,true,false,true,true,unreviewed
-app/api/profile/signature/sync/route.ts,POST,true,true,false,false,true,unreviewed
+app/api/profile/resources/route.ts,GET POST,true,false,false,true,true,cycle33-candidate
+app/api/profile/signature/route.ts,GET POST,true,true,false,true,true,cycle33-candidate
+app/api/profile/signature/sync/route.ts,POST,true,true,false,false,true,cycle33-candidate
 app/api/profile/updateProfilePhoto/route.ts,PUT,true,false,false,true,true,unreviewed
 app/api/profile/upload-photo/route.ts,POST,true,false,false,true,true,candidate-31-private-storage
 app/api/projects/[projectId]/brand/route.ts,PATCH GET,true,true,false,true,true,unreviewed
