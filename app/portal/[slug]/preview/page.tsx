@@ -6,10 +6,11 @@
 import { Metadata } from 'next';
 import { prismadb } from '@/lib/prisma';
 import { notFound } from 'next/navigation';
+import { mailboxBrowserActor } from '@/lib/mailbox-connection';
 import MessageViewer from '../m/[token]/MessageViewer';
 
 interface PageProps {
-    params: { slug: string };
+    params: Promise<{ slug: string }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -21,11 +22,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function PortalPreviewPage({ params }: PageProps) {
-    const { slug } = params;
+    const { slug } = await params;
 
     // Find the portal
-    const portal = await prismadb.crm_Message_Portal.findUnique({
-        where: { portal_slug: slug },
+    const actor=await mailboxBrowserActor();
+    if(!actor?.isAdmin)notFound();
+    const portal = await prismadb.crm_Message_Portal.findFirst({
+        where: { portal_slug: slug,team_id:actor.teamId },
     });
 
     if (!portal) {

@@ -732,6 +732,7 @@ model crm_Contacts {
 
   // Portal access tokens
   portal_tokens crm_Portal_Token[]
+  portal_access_nonce String?
 }
 
 enum crm_Contact_Type {
@@ -3158,7 +3159,8 @@ model crm_Portal_Recipient {
   // Access credentials
   email        String
   phone        String?
-  access_token String  @unique // Magic link token (32-char random)
+  access_token String  @unique // Digest of newly issued message portal bearer
+  token_expires_at DateTime? @db.Date
   pin_code     String? // Optional PIN for extra security
 
   // Profile (filled on registration or from lead)
@@ -3771,7 +3773,11 @@ model crm_Portal_Token {
   account_id String?      @db.ObjectId
 
   // Token
-  token      String  @unique // JWT or UUID
+  token      String  @unique // Digest of newly issued case portal bearer
+  team_id    String? @db.ObjectId
+  issued_by  String? @db.ObjectId
+  grant_nonce String?
+  case_create_count Int? @default(0)
   is_active  Boolean @default(true)
 
   // Permissions

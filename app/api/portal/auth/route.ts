@@ -1,128 +1,41 @@
-import { NextResponse } from "next/server";
-import { prismadb } from "@/lib/prisma";
-import { v4 as uuid } from "uuid";
-
-/**
- * Self-Service Portal API
- * 
- * POST /api/portal/auth — Authenticate portal user (by email + token or generate invite)
- * GET  /api/portal/cases?token=xxx — List cases for portal user
- * POST /api/portal/cases — Create case from portal
- */
-export async function POST(req: Request) {
-    try {
-        const body = await req.json();
-        const { action } = body;
-
-        if (action === "login") {
-            const { email, token } = body;
-
-            if (token) {
-                // Token-based login
-                const portalToken = await prismadb.crm_Portal_Token.findUnique({
-                    where: { token },
-                    include: {
-                        contact: { select: { firstName: true, lastName: true, email: true } },
-                    },
-                });
-
-                if (!portalToken || !portalToken.is_active) {
-                    return NextResponse.json({ error: "Invalid or expired token" }, { status: 401 });
-                }
-
-                if (portalToken.expires_at && portalToken.expires_at < new Date()) {
-                    return NextResponse.json({ error: "Token expired" }, { status: 401 });
-                }
-
-                // Update login tracking
-                await prismadb.crm_Portal_Token.update({
-                    where: { id: portalToken.id },
-                    data: {
-                        last_login: new Date(),
-                        login_count: { increment: 1 },
-                    },
-                });
-
-                return NextResponse.json({
-                    success: true,
-                    contact: portalToken.contact,
-                    permissions: portalToken.permissions,
-                    token: portalToken.token,
-                });
-            }
-
-            if (email) {
-                // Email-based lookup
-                const contact = await prismadb.crm_Contacts.findFirst({
-                    where: { email },
-                    select: { id: true, firstName: true, lastName: true, email: true },
-                });
-
-                if (!contact) {
-                    return NextResponse.json({ error: "Contact not found" }, { status: 404 });
-                }
-
-                // Check for existing portal token
-                let portalToken = await prismadb.crm_Portal_Token.findFirst({
-                    where: { contact_id: contact.id, is_active: true },
-                });
-
-                if (!portalToken) {
-                    // TODO: In production, send a magic link email instead
-                    return NextResponse.json({
-                        error: "No portal access. Contact your administrator.",
-                    }, { status: 403 });
-                }
-
-                return NextResponse.json({
-                    success: true,
-                    contact,
-                    permissions: portalToken.permissions,
-                    token: portalToken.token,
-                });
-            }
-
-            return NextResponse.json({ error: "Email or token required" }, { status: 400 });
-        }
-
-        if (action === "invite") {
-            // Generate portal access for a contact (admin action)
-            const { contact_id, permissions, expires_days } = body;
-
-            if (!contact_id) {
-                return NextResponse.json({ error: "contact_id required" }, { status: 400 });
-            }
-
-            const token = uuid();
-            const expiresAt = expires_days
-                ? new Date(Date.now() + expires_days * 24 * 60 * 60 * 1000)
-                : null;
-
-            const contact = await prismadb.crm_Contacts.findUnique({
-                where: { id: contact_id },
-                select: { id: true, account: true },
-            });
-
-            const portalToken = await prismadb.crm_Portal_Token.create({
-                data: {
-                    contact_id,
-                    account_id: (contact?.account as any)?.id || null,
-                    token,
-                    permissions: permissions || ["view_cases", "create_cases", "view_knowledge"],
-                    expires_at: expiresAt,
-                },
-            });
-
-            return NextResponse.json({
-                token: portalToken.token,
-                portalUrl: `${process.env.NEXT_PUBLIC_APP_URL}/portal?token=${portalToken.token}`,
-                expires_at: expiresAt,
+import {randomBytes} from "node:crypto";
+import {NextResponse} from "next/server";
+import {prismadb} from "@/lib/prisma";
+import {browserCampaignActor,campaignBody,campaignError,problem,confirmActor,type DB} from "@/lib/campaign-policy";
+import {contactBinding,caseBearer,issueToken,tokenDigest,parsePermissions,requireManager,noStore} from "@/lib/portal-access";
+import {isObjectId} from "@/lib/tenant-policy";
+export async function POST(req:Request){
+    try{
+        const b=await campaignBody(req);
+        if(b.action==="login"){
+            return await prismadb.$transaction(async(db:DB)=>{
+                const a=await caseBearer(db,b.token);
+                if(b.email!==undefined&&(typeof b.email!=="string"||b.email.trim().toLowerCase()!==a.contact.email?.trim().toLowerCase()))return problem(401,"Portal access unavailable");
+                if((await db.crm_Portal_Token.updateMany({where:{id:a.grant.id,is_active:true,expires_at:{gt:new Date()}},data:{last_login:new Date(),login_count:{increment:1}}})).count!==1)return problem(401,"Portal access unavailable");
+                return NextResponse.json({success:true,contact:{firstName:a.contact.first_name,lastName:a.contact.last_name,email:a.contact.email},permissions:a.grant.permissions},{headers:noStore});
             });
         }
-
-        return NextResponse.json({ error: "Unknown action" }, { status: 400 });
-    } catch (error) {
-        console.error("[PORTAL_AUTH]", error);
-        return new NextResponse("Internal Error", { status: 500 });
-    }
+        if(!["invite","revoke"].includes(b.action))return problem(400,"Unknown action");
+        const actor=await browserCampaignActor(req);requireManager(actor);
+        if(!isObjectId(b.contact_id))return problem(400,"Contact ID required");
+        return await prismadb.$transaction(async(db:DB)=>{
+            await confirmActor(db,actor);
+            const c=await contactBinding(db,b.contact_id,actor.teamId);
+            const nonce=randomBytes(32).toString("hex");
+            if((await db.crm_Contacts.updateMany({where:{id:c.contact.id,team_id:actor.teamId},data:{portal_access_nonce:nonce}})).count!==1)return problem(409,"Contact changed");
+            if(b.action==="revoke"){
+                await db.crm_Portal_Token.updateMany({where:{contact_id:c.contact.id,team_id:actor.teamId,is_active:true},data:{is_active:false}});
+                await db.systemActivity.create({data:{team_id:actor.teamId,userId:actor.userId,resource:c.contact.id,action:"CASE_PORTAL_REVOKED"}});
+                return NextResponse.json({revoked:true},{headers:noStore});
+            }
+            const permissions=parsePermissions(b.permissions??["view_cases","create_cases"]);
+            const days=b.expires_days??7;
+            if(!Number.isInteger(days)||days<1||days>30)return problem(400,"Expiry must be 1–30 days");
+            const token=issueToken("case"),expires=new Date(Date.now()+days*86400000);
+            await db.crm_Portal_Token.updateMany({where:{contact_id:c.contact.id,team_id:actor.teamId,is_active:true},data:{is_active:false}});
+            await db.crm_Portal_Token.create({data:{contact_id:c.contact.id,team_id:actor.teamId,issued_by:actor.userId,grant_nonce:nonce,account_id:c.accountId,token:tokenDigest(token),permissions,expires_at:expires,case_create_count:0}});
+            await db.systemActivity.create({data:{team_id:actor.teamId,userId:actor.userId,resource:c.contact.id,action:"CASE_PORTAL_INVITED"}});
+            return NextResponse.json({token,expires_at:expires},{headers:noStore});
+        });
+    }catch(e){return campaignError(e);}
 }

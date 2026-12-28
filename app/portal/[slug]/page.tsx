@@ -1,69 +1,11 @@
-/**
- * Portal Landing Page - /portal/[slug]
- * Shows portal branding and prompts for phone number to verify identity
- */
-
-import { prismadb } from "@/lib/prisma";
-import { notFound } from "next/navigation";
-import { Metadata } from "next";
-import PortalLanding from "./PortalLanding";
-
-interface Props {
-    params: Promise<{ slug: string }>;
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-    const { slug } = await params;
-
-    const portal = await (prismadb.crm_Message_Portal as any).findFirst({
-        where: { portal_slug: slug },
-        select: { portal_name: true, welcome_message: true, logo_url: true },
-    });
-
-    if (!portal) {
-        return {
-            title: "Portal Not Found",
-        };
-    }
-
-    return {
-        title: portal.portal_name || "Message Portal",
-        description: portal.welcome_message || "Secure message viewing portal",
-        openGraph: {
-            title: portal.portal_name || "Message Portal",
-            description: portal.welcome_message || "Secure message viewing portal",
-            images: portal.logo_url ? [portal.logo_url] : [],
-        },
-    };
-}
-
-export default async function PortalPage({ params }: Props) {
-    const { slug } = await params;
-
-    // Fetch portal configuration
-    const portal = await (prismadb.crm_Message_Portal as any).findFirst({
-        where: { portal_slug: slug },
-        select: {
-            id: true,
-            portal_name: true,
-            portal_slug: true,
-            welcome_message: true,
-            logo_url: true,
-            primary_color: true,
-            secondary_color: true,
-            accent_color: true,
-            theme_mode: true,
-            dark_primary_color: true,
-            dark_secondary_color: true,
-            dark_accent_color: true,
-            enable_glass_effect: true,
-            background_blur: true,
-        },
-    });
-
-    if (!portal) {
-        notFound();
-    }
-
-    return <PortalLanding portal={portal} />;
+import {prismadb} from "@/lib/prisma";
+import {notFound} from "next/navigation";
+import {Metadata} from "next";
+export const metadata:Metadata={title:"Message Portal",robots:"noindex,nofollow",referrer:"no-referrer"};
+export const dynamic="force-dynamic";
+export default async function PortalPage({params}:{params:Promise<{slug:string}>}){
+    const {slug}=await params;
+    const p=await prismadb.crm_Message_Portal.findFirst({where:{portal_slug:slug,assigned_team:{is:{status:"ACTIVE"}}},select:{portal_name:true,welcome_message:true}});
+    if(!p)notFound();
+    return <main className="min-h-screen flex flex-col items-center justify-center gap-4 p-8 text-center"><h1 className="text-3xl font-bold">{p.portal_name||"Message Portal"}</h1><p>{p.welcome_message}</p><p>Use the secure invitation link issued by your contact. Phone-number lookup is not authentication.</p></main>;
 }

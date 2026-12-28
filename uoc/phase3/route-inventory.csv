@@ -250,12 +250,12 @@ app/api/outreach/track/open/route.ts,GET,false,false,false,true,true,unreviewed
 app/api/outreach/unsubscribe/[token]/route.ts,GET,false,false,false,true,true,outbound-delivery-candidate
 app/api/platform/assign-plan/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/platform/domain-requests/route.ts,GET PATCH,true,false,true,true,true,unreviewed
-app/api/portal/auth/route.ts,POST,false,true,false,true,true,unreviewed
-app/api/portal/cases/route.ts,GET POST,false,false,false,true,true,unreviewed
-app/api/portal/message/route.ts,POST,true,false,false,true,true,unreviewed
-app/api/portal/recipient/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
-app/api/portal/route.ts,GET POST,true,false,false,true,true,unreviewed
-app/api/portal/send-notification/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/portal/auth/route.ts,POST,false,true,false,true,true,candidate-29-portal-boundary
+app/api/portal/cases/route.ts,GET POST,false,false,false,true,true,candidate-29-portal-boundary
+app/api/portal/message/route.ts,POST,true,false,false,true,true,candidate-29-portal-boundary
+app/api/portal/recipient/route.ts,GET POST DELETE,true,false,false,true,true,candidate-29-portal-boundary
+app/api/portal/route.ts,GET POST,true,false,false,true,true,candidate-29-portal-boundary
+app/api/portal/send-notification/route.ts,POST,true,false,false,true,true,candidate-29-portal-boundary
 app/api/portals/check-slug/route.ts,GET,true,false,false,true,false,unreviewed
 app/api/profile/outreach-prompt/route.ts,GET POST,true,false,false,true,true,unreviewed
 app/api/profile/resources/route.ts,GET POST,true,false,false,true,true,unreviewed
@@ -326,9 +326,9 @@ app/api/teams/[teamId]/email-config/route.ts,GET POST DELETE,true,false,true,tru
 app/api/teams/[teamId]/email-config/test/route.ts,POST,true,false,true,false,false,unreviewed
 app/api/teams/[teamId]/email-stats/route.ts,GET,true,false,true,true,false,unreviewed
 app/api/teams/[teamId]/emails/route.ts,GET,true,false,true,true,false,unreviewed
-app/api/teams/[teamId]/portal/regenerate-slug/route.ts,POST,true,false,true,true,true,unreviewed
-app/api/teams/[teamId]/portal/route.ts,GET POST,true,false,true,true,true,unreviewed
-app/api/teams/[teamId]/portals/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/portal/regenerate-slug/route.ts,POST,true,false,true,true,true,candidate-29-portal-boundary
+app/api/teams/[teamId]/portal/route.ts,GET POST,true,false,true,true,true,candidate-29-portal-boundary
+app/api/teams/[teamId]/portals/route.ts,GET POST,true,false,true,true,true,candidate-29-portal-boundary
 app/api/teams/[teamId]/roles/[roleId]/route.ts,PATCH DELETE,true,false,true,true,true,unreviewed
 app/api/teams/[teamId]/roles/route.ts,GET POST,true,false,true,true,true,unreviewed
 app/api/teams/[teamId]/roles/system/[roleKey]/route.ts,PATCH,true,false,true,true,true,unreviewed

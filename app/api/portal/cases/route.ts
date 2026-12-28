@@ -1,119 +1,30 @@
-import { NextResponse } from "next/server";
-import { prismadb } from "@/lib/prisma";
-
-/**
- * Portal Cases API — customer-facing
- * 
- * GET  /api/portal/cases?token=xxx — List own cases
- * POST /api/portal/cases — Create a case from portal
- */
-export async function GET(req: Request) {
-    try {
-        const url = new URL(req.url);
-        const token = url.searchParams.get("token");
-
-        if (!token) {
-            return NextResponse.json({ error: "Token required" }, { status: 401 });
-        }
-
-        const portalToken = await prismadb.crm_Portal_Token.findUnique({
-            where: { token },
-        });
-
-        if (!portalToken || !portalToken.is_active) {
-            return NextResponse.json({ error: "Invalid token" }, { status: 401 });
-        }
-
-        if (!portalToken.permissions.includes("view_cases")) {
-            return NextResponse.json({ error: "No permission to view cases" }, { status: 403 });
-        }
-
-        const cases = await prismadb.crm_Cases.findMany({
-            where: {
-                OR: [
-                    { contact_id: portalToken.contact_id },
-                    { account_id: portalToken.account_id || undefined },
-                ],
-            },
-            select: {
-                id: true,
-                case_number: true,
-                subject: true,
-                status: true,
-                priority: true,
-                createdAt: true,
-                updatedAt: true,
-                closedAt: true,
-                comments: {
-                    where: { is_public: true },
-                    select: {
-                        body: true,
-                        createdAt: true,
-                        author: { select: { name: true } },
-                    },
-                    orderBy: { createdAt: "desc" },
-                    take: 5,
-                },
-            },
-            orderBy: { createdAt: "desc" },
-        });
-
-        return NextResponse.json(cases);
-    } catch (error) {
-        console.error("[PORTAL_CASES_GET]", error);
-        return new NextResponse("Internal Error", { status: 500 });
-    }
+import {NextResponse} from "next/server";
+import {randomBytes} from "node:crypto";
+import {prismadb} from "@/lib/prisma";
+import {caseBearer,authBearer,noStore} from "@/lib/portal-access";
+import {campaignBody,campaignError,problem,type DB} from "@/lib/campaign-policy";
+export async function GET(req:Request){
+    try{
+        const a=await caseBearer(prismadb,authBearer(req),"view_cases");
+        const cases=await prismadb.crm_Cases.findMany({where:{team_id:a.teamId,contact_id:a.contact.id,...(a.accountId?{account_id:a.accountId}:{OR:[{account_id:null},{account_id:{isSet:false}}]})},select:{
+            id:true,case_number:true,subject:true,status:true,priority:true,createdAt:true,updatedAt:true,closedAt:true,
+            comments:{where:{is_public:true},select:{body:true,createdAt:true},orderBy:{createdAt:"desc"},take:5}
+        },orderBy:{createdAt:"desc"},take:100});
+        return NextResponse.json(cases,{headers:noStore});
+    }catch(e){return campaignError(e);}
 }
-
-export async function POST(req: Request) {
-    try {
-        const body = await req.json();
-        const { token, subject, description, priority } = body;
-
-        if (!token || !subject) {
-            return NextResponse.json({ error: "Token and subject required" }, { status: 400 });
-        }
-
-        const portalToken = await prismadb.crm_Portal_Token.findUnique({
-            where: { token },
+export async function POST(req:Request){
+    try{
+        const b=await campaignBody(req);
+        if(typeof b.subject!=="string"||!b.subject.trim()||b.subject.length>200||typeof b.description!=="undefined"&&(typeof b.description!=="string"||b.description.length>10000))return problem(400,"Valid subject and description required");
+        if(b.priority!==undefined&&!["LOW","MEDIUM","HIGH","CRITICAL"].includes(b.priority))return problem(400,"Invalid priority");
+        return await prismadb.$transaction(async(db:DB)=>{
+            const a=await caseBearer(db,authBearer(req),"create_cases");
+            const updated=await db.crm_Portal_Token.updateMany({where:{id:a.grant.id,is_active:true,expires_at:{gt:new Date()},case_create_count:{lt:100}},data:{case_create_count:{increment:1}}});
+            if(updated.count!==1)return problem(429,"Portal case limit or authorization changed");
+            const c=await db.crm_Cases.create({data:{case_number:"CS-P-"+randomBytes(10).toString("hex"),subject:b.subject.trim(),description:b.description||null,priority:b.priority||"MEDIUM",origin:"PORTAL",contact_id:a.contact.id,account_id:a.accountId,team_id:a.teamId}});
+            await db.systemActivity.create({data:{team_id:a.teamId,resource:c.id,action:"CASE_PORTAL_CREATED"}});
+            return NextResponse.json({id:c.id,case_number:c.case_number,status:c.status},{headers:noStore});
         });
-
-        if (!portalToken || !portalToken.is_active) {
-            return NextResponse.json({ error: "Invalid token" }, { status: 401 });
-        }
-
-        if (!portalToken.permissions.includes("create_cases")) {
-            return NextResponse.json({ error: "No permission to create cases" }, { status: 403 });
-        }
-
-        // Auto-generate case number
-        const lastCase = await prismadb.crm_Cases.findFirst({
-            orderBy: { case_number: "desc" },
-            select: { case_number: true },
-        });
-        const nextNum = lastCase
-            ? String(parseInt(lastCase.case_number.replace("CS-", "")) + 1).padStart(5, "0")
-            : "00001";
-
-        const newCase = await prismadb.crm_Cases.create({
-            data: {
-                case_number: `CS-${nextNum}`,
-                subject,
-                description: description || null,
-                priority: priority || "MEDIUM",
-                origin: "PORTAL",
-                contact_id: portalToken.contact_id,
-                account_id: portalToken.account_id || undefined,
-            },
-        });
-
-        return NextResponse.json({
-            case_number: newCase.case_number,
-            id: newCase.id,
-            status: newCase.status,
-        });
-    } catch (error) {
-        console.error("[PORTAL_CASES_POST]", error);
-        return new NextResponse("Internal Error", { status: 500 });
-    }
+    }catch(e){return campaignError(e);}
 }

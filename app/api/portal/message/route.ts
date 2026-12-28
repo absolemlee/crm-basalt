@@ -1,167 +1,32 @@
-/**
- * Portal Message API
- * Create and send messages to portal recipients
- */
-
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prismadb } from "@/lib/prisma";
-import { sendSmsEum } from "@/lib/aws/eum-sms";
-import crypto from "crypto";
-import { systemLogger } from "@/lib/logger";
-
-// POST - Create and send a message
-export async function POST(req: NextRequest) {
-    try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
-        const body = await req.json();
-        const {
-            portalId,
-            subject,
-            bodyText,
-            bodyHtml,
-            mobileHtml,
-            recipientIds,
-            sendSms,
-        } = body;
-
-        if (!portalId || !subject || !bodyText) {
-            return NextResponse.json({
-                error: "Missing required fields: portalId, subject, bodyText"
-            }, { status: 400 });
-        }
-
-        // Get portal
-        const portal = await (prismadb as any).crm_Message_Portal.findUnique({
-            where: { id: portalId },
-        });
-
-        if (!portal) {
-            return NextResponse.json({ error: "Portal not found" }, { status: 404 });
-        }
-
-        // Get sender info from session
-        const user = await prismadb.users.findUnique({
-            where: { id: session.user.id },
-            select: { name: true, email: true, avatar: true },
-        });
-
-        // Create the message
-        const message = await (prismadb as any).crm_Portal_Message.create({
-            data: {
-                portal: portalId,
-                subject,
-                body_text: bodyText,
-                body_html: bodyHtml || null,
-                mobile_html: mobileHtml || null,
-                sender_name: user?.name || session.user.name || "User",
-                sender_email: user?.email || session.user.email,
-                sender_avatar: user?.avatar || null,
-                sent_by: session.user.id,
-                sentAt: new Date(),
-            },
-        });
-
-        // Get recipients
-        let recipients;
-        if (recipientIds?.length) {
-            recipients = await (prismadb as any).crm_Portal_Recipient.findMany({
-                where: {
-                    id: { in: recipientIds },
-                    portal: portalId,
-                    is_opted_out: false,
-                },
-            });
-        } else {
-            recipients = await (prismadb as any).crm_Portal_Recipient.findMany({
-                where: {
-                    portal: portalId,
-                    is_opted_out: false,
-                },
-            });
-        }
-
-        // Link message to recipients and optionally send SMS
-        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://app.basalt.ai";
-        const results: { recipientId: string; linked: boolean; smsSent?: boolean; error?: string }[] = [];
-
-        for (const recipient of recipients) {
-            // Create message-recipient link
-            const link = await (prismadb as any).crm_Portal_Message_Recipient.create({
-                data: {
-                    message: message.id,
-                    recipient: recipient.id,
-                },
-            });
-
-            const result: any = { recipientId: recipient.id, linked: true };
-
-            // Send SMS if requested and recipient has phone
-            if (sendSms && recipient.phone) {
-                const portalLink = `${baseUrl}/portal/${portal.portal_slug}/m/${recipient.access_token}`;
-                const smsText = buildNotificationSms(
-                    recipient.first_name,
-                    message.sender_name || portal.portal_name || "BasaltCRM",
-                    portalLink
-                );
-
-                try {
-                    const smsRes = await sendSmsEum({ to: recipient.phone, body: smsText });
-                    const smsResult = Object.values(smsRes.results)[0];
-
-                    // Update link with SMS status
-                    await (prismadb as any).crm_Portal_Message_Recipient.update({
-                        where: { id: link.id },
-                        data: {
-                            sms_sent: true,
-                            sms_sent_at: new Date(),
-                            sms_message_id: smsResult?.messageId,
-                            sms_status: smsResult?.messageId ? "sent" : "failed",
-                        },
-                    });
-
-                    result.smsSent = !!smsResult?.messageId;
-                } catch (err: any) {
-                    result.smsSent = false;
-                    result.error = err.message;
-                }
+import {NextResponse} from "next/server";
+import {prismadb} from "@/lib/prisma";
+import {browserCampaignActor,campaignBody,campaignError,problem,type DB} from "@/lib/campaign-policy";
+import {managedPortal,linkedRecipient,noStore} from "@/lib/portal-access";
+import {isObjectId} from "@/lib/tenant-policy";
+import {sanitizeHtml} from "@/lib/sanitize-html";
+import {canonicalEmail} from "@/lib/session-policy";
+export async function POST(req:Request){
+    try{
+        const actor=await browserCampaignActor(req);
+        const b=await campaignBody(req);
+        if(typeof b.subject!=="string"||!b.subject.trim()||b.subject.length>200||typeof b.bodyText!=="string"||!b.bodyText.trim()||b.bodyText.length>50000)return problem(400,"Subject and message required");
+        if(b.sendSms)return problem(409,"Transactional SMS notification transport requires independent verification; no message created");
+        if(!Array.isArray(b.recipientIds)||!b.recipientIds.length||b.recipientIds.length>100||!b.recipientIds.every(isObjectId))return problem(400,"Select explicit recipients");
+        for(const html of [b.bodyHtml,b.mobileHtml])if(html!==undefined&&html!==null&&(typeof html!=="string"||html.length>50000))return problem(400,"Invalid message HTML");
+        return await prismadb.$transaction(async(db:DB)=>{
+            const p=await managedPortal(db,actor,b.portalId);
+            const ids=Array.from(new Set<string>(b.recipientIds));
+            for(const id of ids){
+                const r=await linkedRecipient(db,actor,p.id,id);
+                const lead=await db.crm_Leads.findFirst({where:{id:r.lead!,team_id:actor.teamId},select:{email:true,opt_out:true}});
+                if(r.is_opted_out||!lead||lead.opt_out||canonicalEmail(lead.email)!==canonicalEmail(r.email))return problem(409,"Recipient unavailable");
             }
-
-            results.push(result);
-        }
-
-        const linked = results.filter(r => r.linked).length;
-        const smsSent = results.filter(r => r.smsSent).length;
-
-        return NextResponse.json({
-            success: true,
-            message: {
-                id: message.id,
-                subject: message.subject,
-            },
-            recipients: {
-                total: recipients.length,
-                linked,
-                smsSent,
-            },
-            results,
+            const user=await db.users.findFirst({where:{id:actor.userId,team_id:actor.teamId},select:{name:true,email:true}});
+            const msg=await db.crm_Portal_Message.create({data:{portal:p.id,subject:b.subject.trim(),body_text:b.bodyText,
+                body_html:b.bodyHtml?sanitizeHtml(b.bodyHtml):null,mobile_html:b.mobileHtml?sanitizeHtml(b.mobileHtml):null,sender_name:user?.name||"Support",sender_email:user?.email}});
+            await db.crm_Portal_Message_Recipient.createMany({data:ids.map(recipient=>({message:msg.id,recipient}))});
+            await db.systemActivity.create({data:{team_id:actor.teamId,userId:actor.userId,resource:msg.id,action:"MESSAGE_PORTAL_PUBLISHED"}});
+            return NextResponse.json({success:true,message:{id:msg.id,subject:msg.subject},recipients:{total:ids.length,linked:ids.length,smsSent:0}},{headers:noStore});
         });
-    } catch (err: any) {
-        systemLogger.error("[Portal Message API] Error:", err);
-        return NextResponse.json({ error: err.message }, { status: 500 });
-    }
-}
-
-function buildNotificationSms(
-    firstName: string | null,
-    senderName: string,
-    portalLink: string
-): string {
-    const greeting = firstName ? `${firstName}, you` : "You";
-    return `${greeting} have a new message from ${senderName}. View it here: ${portalLink} Reply STOP to unsubscribe.`;
+    }catch(e){return campaignError(e);}
 }
