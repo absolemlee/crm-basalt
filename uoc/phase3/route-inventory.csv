@@ -193,7 +193,7 @@ app/api/forms/submissions/delete/route.ts,PATCH DELETE,true,false,true,true,true
 app/api/forms/submissions/send-email/route.ts,POST,true,false,false,true,true,cycle36-candidate
 app/api/forms/submissions/update/route.ts,PATCH,true,false,false,true,true,cycle36-candidate
 app/api/forms/submit/route.ts,POST OPTIONS,false,true,true,true,true,cycle36-candidate
-app/api/fulltext-search/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/fulltext-search/route.ts,POST,true,true,true,true,true,cycle46-scoped-insights-candidate
 app/api/gmail/callback/route.ts,GET,true,false,false,false,false,mailbox-oauth-candidate
 app/api/gmail/connect/route.ts,GET,true,false,false,false,false,mailbox-oauth-candidate
 app/api/gmail/status/route.ts,GET,true,true,false,false,false,mailbox-oauth-candidate
@@ -309,6 +309,8 @@ app/api/reports/analytics/clv/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/reports/analytics/cohort/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/reports/scheduled/route.ts,POST GET,true,false,false,true,true,unreviewed
 app/api/reports/scheduler/tick/route.ts,POST,false,true,false,true,false,service-boundary-candidate
+app/api/reports/summary/route.ts,GET,false,false,false,false,false,cycle46-scoped-insights-candidate
+app/api/reports/visual-preview/route.ts,POST,false,false,false,false,false,cycle46-scoped-insights-candidate
 app/api/resend/webhook/route.ts,POST,false,true,false,true,false,inbound-security-candidate
 app/api/roles/[id]/route.ts,PUT DELETE,true,false,true,true,true,unreviewed
 app/api/roles/route.ts,POST GET,true,false,true,true,false,unreviewed

@@ -1,19 +1,5 @@
 "use server";
-import { prismadb } from "@/lib/prisma";
-
-export const getTasksCount = async () => {
-  const data = await prismadb.tasks.count();
-  return data;
-};
-
-export const getUsersTasksCount = async (userId: string) => {
-  const data = await prismadb.tasks.count({
-    where: {
-      user: userId,
-      taskStatus: {
-        not: "COMPLETE"
-      }
-    },
-  });
-  return data;
-};
+import {serverTask} from "@/lib/project-task-boundary";
+import {scopedRows,currentInsightCount} from "@/lib/scoped-insights";
+export const getTasksCount=async()=>serverTask(0,a=>currentInsightCount(a,"tasks"));
+export const getUsersTasksCount=async(id:string)=>serverTask(0,async a=>(await scopedRows(a,"tasks")).rows.filter(r=>r.user===id&&r.taskStatus!=="COMPLETE").length);
