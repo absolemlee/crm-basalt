@@ -3,71 +3,58 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prismadb } from "@/lib/prisma";
 import { verifyImpersonatedTeamId } from "@/lib/cookie-utils";
+import { canSelectTenant, isObjectId, isPlatformPrincipal, isTenantManager, normalizedTeamRole } from "@/lib/tenant-policy";
 
-/**
- * React.cache() ensures this only runs ONCE per server request,
- * even when called from 12+ dashboard server actions in parallel.
- * Without this, each action independently calls getServerSession + prismadb.users.findUnique,
- * resulting in ~24 redundant DB/auth calls per dashboard load.
- */
+/** Resolve the authenticated, active user and their authorized tenant context. */
 export const getCurrentUserTeamId = cache(async () => {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.email) return null;
+    if (!isObjectId(session?.user?.id) || !session.user.email || (session as any).error) return null;
 
-    const user = await (prismadb.users as any).findUnique({
-        where: { email: session.user.email },
+    const user = await prismadb.users.findUnique({
+        where: { id: session.user.id },
         select: {
-            id: true,
-            team_id: true,
-            is_admin: true,
-            team_role: true,
-            assigned_team: {
-                select: { slug: true }
-            }
-        }
+            id: true, email: true, userStatus: true, team_id: true, is_admin: true,
+            is_account_admin: true, team_role: true,
+            assigned_team: { select: { id: true, status: true } },
+        },
     });
-
-    const normalizedRole = (user?.team_role || '').trim().toUpperCase();
-    const isPlatformAdminRole = normalizedRole === "PLATFORM_ADMIN" || normalizedRole === "PLATFORM ADMIN";
-    
-    // PLATFORM_ADMIN gets global access ONLY if they are impersonating a team
-    // Otherwise, they should be restricted to their assigned team data (if any)
-    const isGlobalAdmin = user?.is_admin || isPlatformAdminRole;
-
-    // Check for impersonation cookie
-    let effectiveTeamId = user?.team_id;
+    if (!user || user.userStatus !== "ACTIVE" || user.email.toLowerCase() !== session.user.email.toLowerCase()) return null;
+    const platform = isPlatformPrincipal(user);
+    let effectiveTeamId = user.assigned_team?.status === "ACTIVE" ? user.assigned_team.id : null;
     let isImpersonating = false;
 
-    // We trust the cookie because signImpersonatedTeamId is only issued by authorized server actions
     try {
         const { cookies } = await import("next/headers");
         const cookieStore = await cookies();
-        if (cookieStore) {
-            const impersonatedToken = cookieStore.get("impersonated_team_id")?.value;
-            if (impersonatedToken) {
-                const verifiedId = await verifyImpersonatedTeamId(impersonatedToken);
-                if (verifiedId) {
-                    effectiveTeamId = verifiedId;
+        const token = cookieStore.get("impersonated_team_id")?.value;
+        if (token) {
+            const verifiedId = await verifyImpersonatedTeamId(token, user.id);
+            if (verifiedId) {
+                const target = await prismadb.team.findUnique({
+                    where: { id: verifiedId },
+                    select: { id: true, parent_id: true, status: true },
+                });
+                if (target && canSelectTenant(user, target)) {
+                    effectiveTeamId = target.id;
                     isImpersonating = true;
-                } else {
-                    // If signature verify fails, delete the cookie silently
-                    try {
-                        cookieStore.delete("impersonated_team_id");
-                    } catch (e) { /* ignore */ }
                 }
             }
+            if (!isImpersonating) {
+                try { cookieStore.delete("impersonated_team_id"); } catch { /* Read-only cookie context. */ }
+            }
         }
-    } catch (e) {
-        // next/headers might not be available in non-request contexts
+    } catch {
+        // A missing request cookie store or failed lookup never widens the home-team boundary.
     }
 
     return {
-        teamId: effectiveTeamId || null,
-        isGlobalAdmin: isImpersonating ? false : isPlatformAdminRole,
-        isPlatformAdmin: isImpersonating ? false : isPlatformAdminRole,
-        isImpersonating: isImpersonating, // Tracks if you are actively targeting a specific team
-        teamRole: isImpersonating ? "OWNER" : user?.team_role,
-        isAdmin: isImpersonating ? true : (user?.is_admin || user?.team_role === "ADMIN" || user?.team_role === "OWNER" || isPlatformAdminRole),
-        userId: user?.id || (session.user as any).id
+        teamId: effectiveTeamId,
+        isGlobalAdmin: !isImpersonating && platform,
+        isPlatformAdmin: !isImpersonating && platform,
+        isImpersonating,
+        // Switching into a permitted child team does not create an OWNER privilege.
+        teamRole: isImpersonating && platform ? "OWNER" : normalizedTeamRole(user),
+        isAdmin: isTenantManager(user),
+        userId: user.id,
     };
 });

@@ -7,13 +7,15 @@ import { revalidatePath } from "next/cache";
 import { systemLogger } from "@/lib/logger";
 import { signImpersonatedTeamId } from "@/lib/cookie-utils";
 import { logActivityInternal } from "@/actions/audit";
+import { canSelectTenant, isObjectId, isPlatformPrincipal, isTenantManager } from "@/lib/tenant-policy";
 
 export async function switchTeam(teamId: string | null) {
     try {
         const currentUser = await getCurrentUserTeamId();
 
+        if (!currentUser?.userId) return { error: "Unauthorized" };
         const user = await prismadb.users.findUnique({
-            where: { id: currentUser?.userId },
+            where: { id: currentUser.userId },
             include: { assigned_team: true }
         });
 
@@ -21,45 +23,25 @@ export async function switchTeam(teamId: string | null) {
             return { error: "Unauthorized" };
         }
 
-        const isPlatformAdminRole = user.is_admin || user.is_account_admin || ['SUPER_ADMIN', 'PLATFORM_ADMIN', 'OWNER', 'SYSADM', 'PLATFORM ADMIN'].includes(user.team_role?.toUpperCase() || '');
-        const isTeamAdminRole = ['ADMIN', 'OWNER'].includes(user.team_role?.toUpperCase() || '');
-
-        let isAuthorized = isPlatformAdminRole;
-
-        if (teamId && !isAuthorized && isTeamAdminRole) {
-            if (user.team_id === teamId) {
-                isAuthorized = true;
-            } else {
-                // DOWNWARD traversal: A regular company owner/admin switching to a child department
-                const targetTeam = await prismadb.team.findUnique({ where: { id: teamId } });
-                if (targetTeam?.parent_id && targetTeam.parent_id === user.team_id) {
-                    isAuthorized = true;
-                }
-            }
-        }
-
-        if (teamId && !isAuthorized) {
-            return { error: "Unauthorized: You do not have permission to switch to this team." };
-        }
-
         const cookieStore = await cookies();
 
         if (teamId) {
+            if (!isObjectId(teamId)) return { error: "Invalid team" };
             const team = await prismadb.team.findUnique({
                 where: { id: teamId },
-                select: { id: true, name: true }
+                select: { id: true, name: true, status: true, parent_id: true }
             });
 
-            if (!team) return { error: "Team not found" };
+            if (!team || !canSelectTenant(user, team)) return { error: "Unauthorized: You do not have permission to switch to this team." };
 
-            const signedToken = await signImpersonatedTeamId(teamId);
+            const signedToken = await signImpersonatedTeamId(teamId, user.id);
 
             cookieStore.set("impersonated_team_id", signedToken, {
                 path: "/",
                 httpOnly: true,
                 secure: process.env.NODE_ENV === "production",
                 sameSite: "strict",
-                maxAge: 60 * 60 * 24
+                maxAge: 60 * 60 * 8
             });
             
             if (currentUser?.userId) {
@@ -99,12 +81,12 @@ export async function getAvailableContexts() {
             }
         });
 
-        if (!user || (!user.is_admin && !user.is_account_admin && !['SUPER_ADMIN', 'PLATFORM_ADMIN', 'OWNER', 'SYSADM', 'PLATFORM ADMIN', 'ADMIN'].includes(user.team_role?.toUpperCase() || ''))) {
+        if (!user || !isTenantManager(user)) {
             return { success: false, options: [], currentTeamId: currentUser.teamId, isImpersonating: false };
         }
 
         const options: any[] = [];
-        const isPlatformAdminOrAccountAdmin = user.is_admin || user.is_account_admin || ['SUPER_ADMIN', 'PLATFORM_ADMIN', 'OWNER', 'SYSADM', 'PLATFORM ADMIN'].includes(user.team_role?.toUpperCase() || '');
+        const isPlatformAdminOrAccountAdmin = isPlatformPrincipal(user);
 
         // Always push their home team if it exists
         if (user.assigned_team) {
@@ -120,7 +102,7 @@ export async function getAvailableContexts() {
                 }
             } else {
                 // They belong to a company. Let them fetch all departments (DOWNWARD traversal) since they are an admin of the parent company.
-                const depts = await prismadb.team.findMany({ where: { parent_id: user.assigned_team.id }, select: { id: true, name: true } });
+                const depts = await prismadb.team.findMany({ where: { parent_id: user.assigned_team.id, status: "ACTIVE" }, select: { id: true, name: true } });
                 depts.forEach((d: any) => {
                     options.push({ id: d.id, name: d.name, type: "DEPARTMENT" });
                 });

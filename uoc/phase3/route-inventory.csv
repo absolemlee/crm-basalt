@@ -1,0 +1,417 @@
+route,methods,session_or_guard,other_auth_hint,tenant_hint,direct_prisma,unique_mutation_hint,review_status
+app/api/activity/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/admin/10dlc/route.ts,GET POST,true,false,false,false,false,unreviewed
+app/api/admin/activateModule/[moduleId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/admin/allocations/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/admin/api-keys/[keyId]/route.ts,DELETE,true,false,true,true,true,unreviewed
+app/api/admin/api-keys/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/admin/brand/route.ts,GET POST DELETE,true,false,true,true,true,unreviewed
+app/api/admin/deactivateModule/[moduleId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/admin/email-config/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/admin/initModules/route.ts,POST,true,true,false,true,false,unreviewed
+app/api/admin/integration-settings/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/admin/save-agent-name/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/admin/usage/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/admin/users/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
+app/api/agents/deal/approve/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/agents/deal/process/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/ai/enhance-email/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/ai/generate-outreach-prompt/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/ai/generate-text/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/ai/generate-voice-prompt/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/ai/huggingface/models/route.ts,GET,false,false,false,false,false,unreviewed
+app/api/ai/score/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/ai/scrape-brand/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/ai/summarize-conversation/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/ai/tokens/balance/route.ts,GET,true,false,true,false,false,unreviewed
+app/api/analytics/track/route.ts,POST,false,false,false,true,true,unreviewed
+app/api/auth/[...nextauth]/route.ts,,false,false,false,false,false,unreviewed
+app/api/auth/mfa/webauthn/auth-options/route.ts,POST,false,false,false,true,true,unreviewed
+app/api/auth/mfa/webauthn/auth-verify/route.ts,POST,false,false,false,true,true,unreviewed
+app/api/auth/thirdweb/[...retired]/route.ts,,false,false,false,false,false,unreviewed
+app/api/azure/webhook/route.ts,POST GET,false,true,false,false,true,unreviewed
+app/api/basaltecho/control/route.ts,POST,true,false,false,true,false,unreviewed
+app/api/basaltecho/credits/route.ts,GET POST,true,false,false,true,false,unreviewed
+app/api/billing/stripe/checkout/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/billing/stripe/portal/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/billing/surge/checkout/route.ts,,false,false,false,false,false,unreviewed
+app/api/blobs/signed-url/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/blog/route.ts,GET POST PUT DELETE,true,false,false,true,true,unreviewed
+app/api/cache-version/route.ts,GET,false,false,false,false,false,unreviewed
+app/api/calendar/availability/route.ts,GET,true,true,false,true,true,unreviewed
+app/api/calendar/briefing/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/calendar/events/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/calendar/list/route.ts,GET,true,true,false,false,false,unreviewed
+app/api/calendar/manage/route.ts,POST,true,false,false,false,true,unreviewed
+app/api/calendar/preferences/route.ts,GET POST,true,true,false,true,true,unreviewed
+app/api/calendar/pulse/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/calendar/record-briefing/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/calendar/schedule/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/campaigns/[sequenceId]/approve/route.ts,POST DELETE,true,false,false,true,true,unreviewed
+app/api/campaigns/[sequenceId]/auto-reply/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/campaigns/[sequenceId]/repair/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/campaigns/[sequenceId]/route.ts,GET PATCH DELETE,true,false,true,true,true,unreviewed
+app/api/campaigns/route.ts,PUT POST GET,true,true,true,true,true,unreviewed
+app/api/careers/route.ts,GET POST PUT DELETE,true,false,false,true,true,unreviewed
+app/api/chat/analyze/route.ts,POST,true,false,true,true,false,unreviewed
+app/api/chat/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/chat/sessions/[sessionId]/messages/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/chat/sessions/[sessionId]/route.ts,GET PATCH DELETE,true,false,true,true,true,unreviewed
+app/api/chat/sessions/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/cms/activity/export/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/cms/support/jira/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/contact/enterprise/route.ts,POST,false,false,false,false,false,unreviewed
+app/api/contacts/[contactId]/convert-to-lead/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/crm/account/[accountId]/outreach/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/crm/account/[accountId]/route.ts,DELETE,true,true,true,true,true,unreviewed
+app/api/crm/account/[accountId]/task/create/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/crm/account/[accountId]/unwatch/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/crm/account/[accountId]/watch/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/crm/account/crm-data/route.ts,GET,true,true,false,true,false,unreviewed
+app/api/crm/account/custom-fields/route.ts,GET PUT,true,true,true,true,true,unreviewed
+app/api/crm/account/route.ts,POST PUT GET,true,true,true,true,true,unreviewed
+app/api/crm/accounts/import/commit/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/crm/accounts/import/preview/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/crm/campaigns/[campaignId]/contacts/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/crm/cases/[caseId]/comments/route.ts,POST GET,true,true,false,true,true,unreviewed
+app/api/crm/cases/email-to-case/route.ts,POST,true,false,true,true,false,unreviewed
+app/api/crm/cases/route.ts,POST GET PUT,true,true,true,true,true,unreviewed
+app/api/crm/chat/sessions/[sessionId]/route.ts,GET PUT PATCH,true,false,true,true,true,unreviewed
+app/api/crm/chat/sessions/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/crm/contacts/[contactId]/route.ts,DELETE,true,true,true,true,false,initial_candidate_pending_ci
+app/api/crm/contacts/create-from-remote/route.ts,POST,false,false,false,true,false,unreviewed
+app/api/crm/contacts/route.ts,POST PUT,true,true,true,true,true,initial_candidate_pending_ci
+app/api/crm/contacts/unlink-opportunity/[contactId]/route.ts,PUT,true,true,false,true,true,unreviewed
+app/api/crm/currencies/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/crm/emails/send/route.ts,POST,true,true,false,true,false,unreviewed
+app/api/crm/entitlements/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/crm/inbox/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/crm/industries/route.ts,GET,true,true,false,true,false,unreviewed
+app/api/crm/knowledge/articles/route.ts,POST GET PUT,true,true,true,true,true,unreviewed
+app/api/crm/knowledge/categories/route.ts,POST GET,true,true,true,true,false,unreviewed
+app/api/crm/knowledge/link/route.ts,POST PUT GET,true,true,true,true,true,unreviewed
+app/api/crm/leads/[leadId]/activities/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/crm/leads/[leadId]/activities/transcript/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/crm/leads/[leadId]/notes/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/crm/leads/[leadId]/route.ts,DELETE,false,false,true,true,true,unreviewed
+app/api/crm/leads/[leadId]/voice-prompt/route.ts,POST,false,false,true,true,true,unreviewed
+app/api/crm/leads/autogen/control/[jobId]/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/crm/leads/autogen/jobs/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/crm/leads/autogen/route.ts,POST GET,true,false,true,true,true,unreviewed
+app/api/crm/leads/autogen/run/[jobId]/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/crm/leads/autogen/status/[jobId]/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/crm/leads/brand/[leadId]/route.ts,GET,true,true,false,true,true,unreviewed
+app/api/crm/leads/create-lead-from-web/route.ts,POST,false,false,false,true,false,unreviewed
+app/api/crm/leads/eligibility/route.ts,POST,true,false,false,true,false,unreviewed
+app/api/crm/leads/list/route.ts,GET POST,true,false,true,true,false,initial_candidate_pending_ci
+app/api/crm/leads/parse-icp/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/crm/leads/pools/[poolId]/assign/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/assign-button-set/route.ts,PATCH,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/assign-member/route.ts,POST DELETE GET,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/assign-project/route.ts,PATCH,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/candidates/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/email-blast/route.ts,POST,true,false,false,true,false,unreviewed
+app/api/crm/leads/pools/[poolId]/leads/route.ts,GET POST DELETE,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/route.ts,GET PATCH,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/import/analyze/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/crm/leads/pools/import/commit/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/import/preview/route.ts,POST,true,false,false,true,false,unreviewed
+app/api/crm/leads/pools/import/scan/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/crm/leads/pools/manual/resources/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/crm/leads/pools/manual/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/merge/route.ts,POST,true,false,true,true,false,unreviewed
+app/api/crm/leads/pools/my-assignments/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/crm/leads/pools/route.ts,GET DELETE,true,false,true,true,true,unreviewed
+app/api/crm/leads/route.ts,GET PUT,true,true,true,true,true,unreviewed
+app/api/crm/leads/team-members/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/crm/messages/reply/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/crm/messages/thread/route.ts,DELETE,true,false,true,true,false,unreviewed
+app/api/crm/opportunities/[id]/competitors/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
+app/api/crm/opportunities/[id]/splits/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
+app/api/crm/opportunity/[opportunityId]/route.ts,PUT DELETE,false,false,true,true,true,unreviewed
+app/api/crm/opportunity/route.ts,POST PUT GET,true,true,true,true,true,unreviewed
+app/api/crm/outreach/[campaignId]/ab-variants/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/crm/outreach/[campaignId]/linkedin/route.ts,GET POST PUT,true,false,false,false,false,unreviewed
+app/api/crm/prompt/generate/route.ts,POST,true,false,true,true,false,unreviewed
+app/api/crm/prompt/push/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/crm/quotes/[quoteId]/send-email/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/crm/routing/presence/route.ts,POST GET,true,true,true,true,true,unreviewed
+app/api/crm/routing/route-case/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/crm/sla/route.ts,POST GET PUT,true,true,true,true,true,unreviewed
+app/api/crm/tasks/addCommentToTask/[taskId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/crm/tasks/route.ts,DELETE,true,true,true,true,true,unreviewed
+app/api/crm/verify-optin/route.ts,GET,false,false,false,true,true,unreviewed
+app/api/crm/workflows/share-diagram/route.ts,POST,true,true,false,false,false,unreviewed
+app/api/cron/auto-followup/route.ts,GET,false,true,true,true,true,unreviewed
+app/api/cron/billing-lifecycle/route.ts,GET,false,true,true,true,true,unreviewed
+app/api/cron/cache-reset/route.ts,POST GET,false,true,false,false,false,unreviewed
+app/api/cron/data-retention/route.ts,GET,false,false,false,true,false,unreviewed
+app/api/cron/email-sync/route.ts,GET,false,true,false,true,false,unreviewed
+app/api/cron/jobs/route.ts,GET POST PATCH,true,false,true,true,true,unreviewed
+app/api/cron/process-outreach/route.ts,GET,false,true,true,true,true,unreviewed
+app/api/cron/process-voice/route.ts,GET POST,false,true,true,true,true,unreviewed
+app/api/cron/suspend-expired/route.ts,GET,false,true,false,true,true,unreviewed
+app/api/custom-objects/[objectId]/formula-preview/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/data/[objectApiName]/route.ts,GET POST,true,false,true,true,false,unreviewed
+app/api/databox/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/debug/db-check/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/departments/[departmentId]/modules/route.ts,GET PUT,true,false,false,true,true,unreviewed
+app/api/diag/fetch/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/digitalocean/list-buckets/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/digitalocean/list-file-in-bucket/[bucketId]/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/docs/[id]/route.ts,GET PATCH DELETE,true,false,false,true,true,unreviewed
+app/api/docs/categories/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/docs/route.ts,POST,true,false,false,true,false,unreviewed
+app/api/documents/[documentId]/route.ts,DELETE,true,true,false,true,true,unreviewed
+app/api/documents/ingest/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/documents/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/documents/search/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/documents/upload/route.ts,POST,true,false,true,true,false,unreviewed
+app/api/email/attachments/save/route.ts,POST,true,false,true,true,false,unreviewed
+app/api/email/fetch-full/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/email/inbound/convert/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/email/inbound/route.ts,POST,false,true,true,true,true,unreviewed
+app/api/email/send/route.ts,POST,true,true,false,true,false,unreviewed
+app/api/email/track/click/route.ts,GET,false,false,false,true,true,unreviewed
+app/api/email/track/open/route.ts,GET,false,false,false,true,true,unreviewed
+app/api/enrich/email/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/feedback/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/fix-nav/route.ts,GET,false,false,false,true,false,unreviewed
+app/api/footer/route.ts,GET PUT,true,false,false,true,true,unreviewed
+app/api/forms/[formId]/analytics/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/forms/[formId]/export/route.ts,POST,true,false,false,true,false,unreviewed
+app/api/forms/[formId]/route.ts,GET PATCH DELETE,true,true,true,true,true,unreviewed
+app/api/forms/[formId]/view/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/forms/enhance/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/forms/public/[slug]/route.ts,GET,false,false,false,true,true,unreviewed
+app/api/forms/route.ts,GET POST,true,true,true,true,true,unreviewed
+app/api/forms/submissions/convert-to-lead/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/forms/submissions/delete/route.ts,PATCH DELETE,true,false,true,true,true,unreviewed
+app/api/forms/submissions/send-email/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/forms/submissions/update/route.ts,PATCH,true,false,false,true,true,unreviewed
+app/api/forms/submit/route.ts,POST OPTIONS,false,true,true,true,true,unreviewed
+app/api/fulltext-search/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/gmail/callback/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/gmail/connect/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/gmail/status/route.ts,GET,true,true,false,false,false,unreviewed
+app/api/gmail/sync/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/google/auth-url/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/google/callback/route.ts,GET,true,true,false,true,false,unreviewed
+app/api/google/status/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/images/presign/route.ts,GET,false,false,false,false,false,unreviewed
+app/api/integration/basaltecho/register/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/integration/status/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/invoice/[invoiceId]/route.ts,GET DELETE,true,false,false,true,true,unreviewed
+app/api/invoice/get-invoice-from-email/route.ts,GET,false,true,false,false,false,unreviewed
+app/api/invoice/money-s3-xml/[invoiceId]/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/invoice/refetch/route.ts,POST,true,false,true,true,false,unreviewed
+app/api/invoice/rossum/get-annotation/[annotationId]/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/invoice/rossum/get-rossum-embedded-url/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/invoice/rossum/get-rossum-token/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/invoice/send-by-email/[invoiceId]/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/lists/route.ts,GET,true,true,true,true,false,unreviewed
+app/api/media/[...key]/route.ts,GET,false,true,false,false,false,unreviewed
+app/api/media/route.ts,POST GET PUT DELETE,true,false,false,true,true,unreviewed
+app/api/messages/[messageId]/route.ts,PATCH DELETE,true,false,false,true,true,unreviewed
+app/api/messages/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/messages/unread/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/microsoft/auth/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/microsoft/callback/route.ts,GET,true,true,false,true,false,unreviewed
+app/api/microsoft/sync/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/my-account/route.ts,POST PUT,true,false,true,true,true,unreviewed
+app/api/oauth/authorize/route.ts,GET,false,false,false,false,false,unreviewed
+app/api/oauth/generate-code/route.ts,POST,true,true,false,true,false,unreviewed
+app/api/oauth/token/route.ts,POST,false,false,false,true,true,unreviewed
+app/api/og/unfurl/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/openai/completion/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/openai/create-chat-completion/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/outreach/call/initiate/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/outreach/call/status/[contactId]/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/outreach/call/stop/[contactId]/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/outreach/close/[leadId]/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/outreach/drafts/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
+app/api/outreach/enhance/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/outreach/followup/[leadId]/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/outreach/icon/route.ts,GET,false,false,false,false,false,unreviewed
+app/api/outreach/meeting/[leadId]/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/outreach/open/[token]/route.ts,GET,false,false,false,true,true,unreviewed
+app/api/outreach/preview/email/[leadId]/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/outreach/preview/sms/[leadId]/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/outreach/preview/template/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/outreach/prompt/compose/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/outreach/reply/route.ts,POST,false,true,true,true,true,unreviewed
+app/api/outreach/reset/[leadId]/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/outreach/reset-pool/[poolId]/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/outreach/send/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/outreach/sms/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/outreach/sms/status/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/outreach/track/click/route.ts,GET,false,false,false,true,true,unreviewed
+app/api/outreach/track/open/route.ts,GET,false,false,false,true,true,unreviewed
+app/api/outreach/unsubscribe/[token]/route.ts,GET,false,false,false,true,true,unreviewed
+app/api/platform/assign-plan/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/platform/domain-requests/route.ts,GET PATCH,true,false,true,true,true,unreviewed
+app/api/portal/auth/route.ts,POST,false,true,false,true,true,unreviewed
+app/api/portal/cases/route.ts,GET POST,false,false,false,true,true,unreviewed
+app/api/portal/message/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/portal/recipient/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
+app/api/portal/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/portal/send-notification/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/portals/check-slug/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/profile/outreach-prompt/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/profile/resources/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/profile/signature/route.ts,GET POST,true,true,false,true,true,unreviewed
+app/api/profile/signature/sync/route.ts,POST,true,true,false,false,true,unreviewed
+app/api/profile/updateProfilePhoto/route.ts,PUT,true,false,false,true,true,unreviewed
+app/api/profile/upload-photo/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/projects/[projectId]/brand/route.ts,PATCH GET,true,true,false,true,true,unreviewed
+app/api/projects/[projectId]/button-sets/[setId]/duplicate/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/projects/[projectId]/button-sets/[setId]/route.ts,PATCH,true,false,false,true,true,unreviewed
+app/api/projects/[projectId]/button-sets/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/projects/[projectId]/documents/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/projects/[projectId]/members/[memberId]/route.ts,DELETE,true,false,false,true,true,unreviewed
+app/api/projects/[projectId]/members/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/projects/[projectId]/opportunities/[opportunityId]/link-task/route.ts,POST DELETE,true,false,false,true,true,unreviewed
+app/api/projects/[projectId]/opportunities/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/projects/[projectId]/route.ts,DELETE,true,true,true,true,true,unreviewed
+app/api/projects/[projectId]/summary/route.ts,GET,true,true,false,true,true,unreviewed
+app/api/projects/[projectId]/unwatch/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/projects/[projectId]/upload-document/route.ts,POST,true,false,false,true,false,unreviewed
+app/api/projects/[projectId]/watch/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/projects/my-assignments/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/projects/route.ts,GET POST PUT,true,true,true,true,true,unreviewed
+app/api/projects/sections/[boardId]/route.ts,POST,true,true,false,true,false,unreviewed
+app/api/projects/sections/delete-section/[sectionId]/route.ts,DELETE,true,true,false,true,true,unreviewed
+app/api/projects/sections/reorder-sections/route.ts,PUT,true,true,false,true,true,unreviewed
+app/api/projects/sections/route.ts,DELETE,true,true,true,true,true,unreviewed
+app/api/projects/sections/update-title/[sectionId]/route.ts,PUT,true,true,false,true,true,unreviewed
+app/api/projects/tasks/[id]/route.ts,GET,true,true,false,true,true,unreviewed
+app/api/projects/tasks/addCommentToTask/[taskId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/projects/tasks/create-task/[boardId]/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/projects/tasks/create-task/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/projects/tasks/mark-task-as-active/[taskId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/projects/tasks/mark-task-as-done/[taskId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/projects/tasks/route.ts,GET PUT DELETE,true,true,true,true,true,unreviewed
+app/api/projects/tasks/update-kanban-position/route.ts,PUT,true,true,false,true,true,unreviewed
+app/api/projects/tasks/update-task/[taskId]/route.ts,PUT,true,true,false,true,true,unreviewed
+app/api/projects/with-logos/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/reports/analytics/clv/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/reports/analytics/cohort/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/reports/scheduled/route.ts,POST GET,true,false,false,true,true,unreviewed
+app/api/reports/scheduler/tick/route.ts,POST,false,true,false,true,false,unreviewed
+app/api/resend/webhook/route.ts,POST,false,true,false,true,false,unreviewed
+app/api/roles/[id]/route.ts,PUT DELETE,true,false,true,true,true,unreviewed
+app/api/roles/route.ts,POST GET,true,false,true,true,false,unreviewed
+app/api/sales/timeseries/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/sandbox/[sandboxId]/route.ts,GET POST DELETE,true,false,false,false,false,unreviewed
+app/api/sandbox/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/schema/fields/[id]/route.ts,PUT DELETE,true,false,true,true,true,unreviewed
+app/api/schema/fields/route.ts,POST,true,false,true,true,false,unreviewed
+app/api/schema/objects/[id]/layouts/[layoutId]/route.ts,GET PUT DELETE,true,false,false,true,true,unreviewed
+app/api/schema/objects/[id]/layouts/route.ts,GET POST,true,false,false,true,false,unreviewed
+app/api/schema/objects/[id]/route.ts,GET DELETE,true,true,true,true,false,unreviewed
+app/api/schema/objects/route.ts,GET POST,true,false,true,true,false,unreviewed
+app/api/social/route.ts,GET PUT,true,false,false,true,true,unreviewed
+app/api/support/create/route.ts,POST,false,false,false,true,false,unreviewed
+app/api/surge-portal/[receiptId]/route.ts,,false,false,false,false,false,unreviewed
+app/api/synthesis/trigger/route.ts,POST,false,true,true,true,true,unreviewed
+app/api/system/add-messages-module/route.ts,POST GET,true,false,false,true,false,unreviewed
+app/api/team/members/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/teams/[teamId]/ai-config/data/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/ai-config/route.ts,POST GET,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/captcha-config/route.ts,POST GET,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/departments/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/teams/[teamId]/email-config/domain/route.ts,POST GET,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/email-config/reply-domain/route.ts,POST GET DELETE,true,true,true,true,true,unreviewed
+app/api/teams/[teamId]/email-config/route.ts,GET POST DELETE,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/email-config/test/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/teams/[teamId]/email-stats/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/teams/[teamId]/emails/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/teams/[teamId]/portal/regenerate-slug/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/portal/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/portals/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/roles/[roleId]/route.ts,PATCH DELETE,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/roles/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/roles/system/[roleKey]/route.ts,PATCH,true,false,true,true,true,unreviewed
+app/api/teams/[teamId]/route.ts,DELETE,false,false,true,true,true,unreviewed
+app/api/teams/[teamId]/sms-config/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/teams/my-team/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/temp/route.ts,GET,true,true,false,true,false,unreviewed
+app/api/transform/checkout/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/transform/convert/route.ts,POST,false,false,false,false,false,unreviewed
+app/api/transform/jobs/[id]/download/route.ts,GET,true,true,false,true,true,unreviewed
+app/api/transform/jobs/[id]/route.ts,GET,true,true,false,true,true,unreviewed
+app/api/transform/jobs/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/transform/preview/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/transform/process/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/upload/cron/route.ts,POST,false,true,false,true,false,unreviewed
+app/api/upload/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/user/[userId]/admin-reset-password/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/user/[userId]/modules/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/user/[userId]/role/route.ts,PATCH,false,false,true,true,true,unreviewed
+app/api/user/[userId]/route.ts,GET DELETE,true,true,true,true,true,unreviewed
+app/api/user/[userId]/set-language/route.ts,PUT,true,true,false,true,true,unreviewed
+app/api/user/[userId]/setOpenAi/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/user/[userId]/setnewpass/route.ts,PUT,true,true,false,true,true,unreviewed
+app/api/user/[userId]/updateprofile/route.ts,PUT,true,true,false,true,true,unreviewed
+app/api/user/accept-terms/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/user/activate/[userId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/user/activateAdmin/[userId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/user/deactivate/[userId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/user/deactivateAdmin/[userId]/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/user/freemail-acknowledge/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/user/inviteuser/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/user/mfa/disable/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/user/mfa/setup/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/user/mfa/status/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/user/mfa/verify/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/user/mfa/webauthn/register-options/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/user/mfa/webauthn/register-verify/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/user/passwordReset/route.ts,POST,false,false,false,true,true,unreviewed
+app/api/user/resetPasswordWithToken/route.ts,POST,false,false,false,true,true,unreviewed
+app/api/user/route.ts,POST GET,true,true,true,true,true,unreviewed
+app/api/user/set-password/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/user/showcase-badge/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/user/verify-email/route.ts,GET POST PUT,true,false,false,true,true,unreviewed
+app/api/users/[userId]/department/route.ts,PUT,true,false,true,true,true,unreviewed
+app/api/users/[userId]/modules/route.ts,GET PUT,true,false,false,true,true,unreviewed
+app/api/v1/accounts/[accountId]/route.ts,GET PUT DELETE,false,false,true,true,true,unreviewed
+app/api/v1/accounts/route.ts,GET POST,false,true,true,true,true,unreviewed
+app/api/v1/agent/catalog/route.ts,GET,false,false,false,true,false,unreviewed
+app/api/v1/agent/purchase/[sku]/route.ts,,false,false,false,false,false,unreviewed
+app/api/v1/contacts/[contactId]/route.ts,GET PUT DELETE,false,false,true,true,true,unreviewed
+app/api/v1/contacts/route.ts,GET POST,false,true,true,true,true,unreviewed
+app/api/v1/leads/[leadId]/route.ts,GET PUT DELETE,false,false,true,true,true,unreviewed
+app/api/v1/leads/route.ts,GET POST,false,true,true,true,true,unreviewed
+app/api/v1/messages/[messageId]/route.ts,GET,false,false,true,true,false,unreviewed
+app/api/v1/messages/inbound/route.ts,POST,false,true,true,true,true,unreviewed
+app/api/v1/messages/route.ts,GET POST,false,false,true,true,true,unreviewed
+app/api/v1/messages/threads/[threadId]/route.ts,GET,false,false,true,true,false,unreviewed
+app/api/v1/opportunities/[opportunityId]/route.ts,GET PUT,false,false,true,true,true,unreviewed
+app/api/v1/opportunities/route.ts,GET POST,false,false,true,true,false,unreviewed
+app/api/v1/tasks/[taskId]/route.ts,GET PUT,false,false,true,true,true,unreviewed
+app/api/v1/tasks/route.ts,GET POST,false,false,true,true,false,unreviewed
+app/api/varuni/analyze/route.ts,POST,true,false,true,true,false,unreviewed
+app/api/varuni/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/varuni/sessions/[sessionId]/messages/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/varuni/sessions/[sessionId]/route.ts,GET PATCH DELETE,true,false,true,true,true,unreviewed
+app/api/varuni/sessions/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/verify/route.ts,POST,false,false,false,false,false,unreviewed
+app/api/voice/azure/answer/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/voice/azure/session/route.ts,POST,true,true,false,false,false,unreviewed
+app/api/voice/elevenlabs/agent-config/route.ts,GET PATCH,true,false,false,false,false,unreviewed
+app/api/voice/elevenlabs/call-status/route.ts,GET,true,false,true,true,true,unreviewed
+app/api/voice/elevenlabs/hangup/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/voice/elevenlabs/outbound/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/voice/elevenlabs/pre-call/route.ts,POST,false,true,false,true,true,unreviewed
+app/api/voice/engage/webhook/route.ts,POST,false,true,false,true,true,unreviewed
+app/api/voice/realtime/events/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/webhooks/gmail/route.ts,POST,false,true,false,true,true,unreviewed
+app/api/webhooks/microsoft/route.ts,POST,false,true,false,true,false,unreviewed
+app/api/webhooks/ses/route.ts,POST,false,true,false,true,false,unreviewed
+app/api/webhooks/sms/route.ts,POST,false,true,true,true,false,unreviewed
+app/api/webhooks/stripe/route.ts,POST,false,true,true,true,true,unreviewed
+app/api/webhooks/surge/route.ts,,false,false,false,false,false,unreviewed
+app/api/workflows/[id]/executions/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/workflows/[id]/webhook-token/route.ts,POST DELETE,true,true,false,true,true,unreviewed
+app/api/workflows/scheduler/tick/route.ts,POST,false,true,false,true,false,unreviewed
+app/api/workflows/webhook/[token]/route.ts,POST GET,false,true,false,true,false,unreviewed

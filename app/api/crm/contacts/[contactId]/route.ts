@@ -1,33 +1,24 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-
 import { prismadb } from "@/lib/prisma";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
 import { systemLogger } from "@/lib/logger";
+import { contactMutationScope, isObjectId } from "@/lib/tenant-policy";
 
-//Contact delete route
 export async function DELETE(req: Request, props: { params: Promise<{ contactId: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
-
-  if (!params.contactId) {
-    return new NextResponse("contact ID is required", { status: 400 });
-  }
-
   try {
-    await prismadb.crm_Contacts.delete({
-      where: {
-        id: params.contactId,
-      },
+    const actor = await getCurrentUserTeamId();
+    if (!actor) return new NextResponse("Unauthenticated", { status: 401 });
+    if (!actor.teamId || actor.teamRole === "VIEWER") return new NextResponse("Forbidden", { status: 403 });
+    const { contactId } = await props.params;
+    if (!isObjectId(contactId)) return new NextResponse("Invalid contact ID", { status: 400 });
+    // Atomic tenant + ownership filter: an absent/foreign ID has the same response.
+    const result = await prismadb.crm_Contacts.deleteMany({
+      where: { id: contactId, ...contactMutationScope({ ...actor, teamId: actor.teamId }) },
     });
-
-    return NextResponse.json({ message: "Contact deleted" }, { status: 200 });
+    if (result.count !== 1) return new NextResponse("Contact not found", { status: 404 });
+    return NextResponse.json({ message: "Contact deleted" });
   } catch (error) {
     systemLogger.error("[CONTACT_DELETE]", error);
-    return new NextResponse("Initial error", { status: 500 });
+    return new NextResponse("Internal Error", { status: 500 });
   }
 }

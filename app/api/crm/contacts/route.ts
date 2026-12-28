@@ -1,22 +1,32 @@
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import sendEmail from "@/lib/sendmail";
 import { getCurrentUserTeamId } from "@/lib/team-utils";
 import { systemLogger } from "@/lib/logger";
+import { contactMutationScope, isObjectId } from "@/lib/tenant-policy";
 
-const isValidId = (id: any) => typeof id === "string" && id.length === 24;
+async function validContactLinks(teamId: string, assignedAccount: unknown, assignedUser: unknown) {
+  const hasAccount = assignedAccount !== undefined && assignedAccount !== null && assignedAccount !== "";
+  const hasUser = assignedUser !== undefined && assignedUser !== null && assignedUser !== "";
+  if (hasAccount && (!isObjectId(assignedAccount) || !await prismadb.crm_Accounts.findFirst({
+    where: { id: assignedAccount, team_id: teamId }, select: { id: true },
+  }))) return false;
+  if (hasUser && (!isObjectId(assignedUser) || !await prismadb.users.findFirst({
+    where: { id: assignedUser, team_id: teamId, userStatus: "ACTIVE" }, select: { id: true },
+  }))) return false;
+  return true;
+}
 
 //Create route
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
   try {
-    const body = await req.json();
-    const userId = session.user.id;
+    const actor = await getCurrentUserTeamId();
+    if (!actor) return new NextResponse("Unauthenticated", { status: 401 });
+    if (!actor.teamId || actor.teamRole === "VIEWER") return new NextResponse("Forbidden", { status: 403 });
+    const teamId = actor.teamId;
+    const scope = contactMutationScope({ ...actor, teamId });
+    const body = await req.json().catch(() => null);
+    const userId = actor.userId;
 
     if (!body) {
       return new NextResponse("No form data", { status: 400 });
@@ -47,34 +57,31 @@ export async function POST(req: Request) {
       type,
     } = body;
 
-    const teamInfo = await getCurrentUserTeamId();
-    const teamId = teamInfo?.teamId;
+    if (!await validContactLinks(teamId, assigned_account, assigned_to)) {
+      return new NextResponse("Invalid contact link", { status: 400 });
+    }
 
     // SOC2 CC6.1 / A1.2: Check contact quotas before allowing creation
     if (teamId) {
       const { checkTeamQuota } = await import("@/lib/quota-service");
-      const quota = await checkTeamQuota(teamId, "CONTACTS", session.user.id);
+      const quota = await checkTeamQuota(teamId, "CONTACTS", userId);
       if (!quota.allowed) {
         return NextResponse.json({ error: quota.message }, { status: 403 });
       }
     }
 
-    // Helper no longer needed — mode:insensitive is SQL-only, removed
-    const existingContact = await (prismadb.crm_Contacts as any).findFirst({
-      where: {
-        team_id: isValidId(teamId) ? teamId : undefined,
-        OR: [
+    const identifiers = [
           ...(email ? [{ email: { equals: email } }] : []),
           ...(mobile_phone ? [{ mobile_phone: { equals: mobile_phone } }] : []),
           ...(office_phone ? [{ office_phone: { equals: office_phone } }] : []),
-        ],
-      },
-    });
-
+    ];
+    const existingContact = identifiers.length ? await prismadb.crm_Contacts.findFirst({
+      where: { team_id: teamId, OR: identifiers },
+    }) : null;
     if (existingContact) {
       // Merge: Update existing contact with new data if current fields are empty
       const updatedContact = await (prismadb.crm_Contacts as any).update({
-        where: { id: existingContact.id },
+        where: { id: existingContact.id, ...scope },
         data: {
           first_name: existingContact.first_name || first_name,
           last_name: existingContact.last_name || last_name,
@@ -99,7 +106,7 @@ export async function POST(req: Request) {
     const newContact = await (prismadb.crm_Contacts as any).create({
       data: {
         v: 0,
-        assigned_team: isValidId(teamId) ? { connect: { id: teamId } } : undefined,
+        assigned_team: { connect: { id: teamId } },
         createdBy: userId,
         updatedBy: userId,
         ...(assigned_account && assigned_account.trim() !== ""
@@ -146,7 +153,7 @@ export async function POST(req: Request) {
     if (assigned_to && assigned_to.trim() !== "" && assigned_to !== userId) {
       const notifyRecipient = await prismadb.users.findFirst({
         where: {
-          id: assigned_to,
+          id: assigned_to, team_id: teamId, userStatus: "ACTIVE",
         },
       });
 
@@ -164,12 +171,13 @@ export async function POST(req: Request) {
 
     if (assigned_account && assigned_account.trim() !== "") {
       import("@/actions/quests/add-raw-xp")
-        .then((m) => m.addRawXP({ userId: session.user.id, xpAmount: 1, reason: "Sourced Contact for Account" }))
+        .then((m) => m.addRawXP({ userId, xpAmount: 1, reason: "Sourced Contact for Account" }))
         .catch((e) => systemLogger.warn(`[CONTACT_ACCOUNT_GAMIFICATION] Failed to award XP: ${e?.message}`));
     }
 
     return NextResponse.json({ newContact }, { status: 200 });
   } catch (error) {
+    if ((error as any)?.code === "P2025") return new NextResponse("Contact not found", { status: 404 });
     systemLogger.error("[NEW_CONTACT_POST]", error);
     return new NextResponse("Initial error", { status: 500 });
   }
@@ -177,13 +185,14 @@ export async function POST(req: Request) {
 
 //Update route
 export async function PUT(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
   try {
-    const body = await req.json();
-    const userId = session.user.id;
+    const actor = await getCurrentUserTeamId();
+    if (!actor) return new NextResponse("Unauthenticated", { status: 401 });
+    if (!actor.teamId || actor.teamRole === "VIEWER") return new NextResponse("Forbidden", { status: 403 });
+    const teamId = actor.teamId;
+    const scope = contactMutationScope({ ...actor, teamId });
+    const body = await req.json().catch(() => null);
+    const userId = actor.userId;
 
     if (!body) {
       return new NextResponse("No form data", { status: 400 });
@@ -215,12 +224,13 @@ export async function PUT(req: Request) {
       type,
     } = body;
 
-    console.log(assigned_account, "assigned_account");
+    if (!isObjectId(id)) return new NextResponse("Invalid contact ID", { status: 400 });
+    if (!await validContactLinks(teamId, assigned_account, assigned_to)) {
+      return new NextResponse("Invalid contact link", { status: 400 });
+    }
 
     const newContact = await prismadb.crm_Contacts.update({
-      where: {
-        id,
-      },
+      where: { id, ...scope },
       data: {
         v: 0,
         updatedBy: userId,
@@ -293,7 +303,8 @@ export async function PUT(req: Request) {
 
     return NextResponse.json({ newContact }, { status: 200 });
   } catch (error) {
-    console.log("UPDATE_CONTACT_PUT]", error);
+    if ((error as any)?.code === "P2025") return new NextResponse("Contact not found", { status: 404 });
+    systemLogger.error("[UPDATE_CONTACT_PUT]", error);
     return new NextResponse("Initial error", { status: 500 });
   }
 }

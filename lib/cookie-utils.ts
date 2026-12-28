@@ -1,28 +1,35 @@
 import { SignJWT, jwtVerify } from "jose";
+import { isObjectId } from "@/lib/tenant-policy";
 
-// Ensure there is a secret for signing the JWT
-const secretEnforcer = () => {
-    const sec = process.env.NEXTAUTH_SECRET || process.env.JWT_SECRET;
-    if (!sec) {
-        // Console warn only, but fallback securely in extreme edge cases vs crashing
-        return new TextEncoder().encode("SOC2_FALLBACK_DEV_SECRET_ONLY_REPLACE_IN_PROD");
-    }
-    return new TextEncoder().encode(sec);
+const issuer = "uoc-tenant-context";
+const audience = "uoc-tenant-switch";
+
+function signingSecret(): Uint8Array {
+    const secret = process.env.NEXTAUTH_SECRET || process.env.JWT_SECRET;
+    if (!secret) throw new Error("Tenant-context signing is not configured");
+    return new TextEncoder().encode(secret);
 }
 
-export async function signImpersonatedTeamId(teamId: string): Promise<string> {
+export async function signImpersonatedTeamId(teamId: string, userId: string): Promise<string> {
+    if (!isObjectId(teamId) || !isObjectId(userId)) throw new Error("Invalid tenant context");
     return new SignJWT({ teamId })
-        .setProtectedHeader({ alg: 'HS256' })
+        .setProtectedHeader({ alg: "HS256" })
+        .setSubject(userId)
+        .setIssuer(issuer)
+        .setAudience(audience)
         .setIssuedAt()
-        .setExpirationTime('24h')
-        .sign(secretEnforcer());
+        .setExpirationTime("8h")
+        .sign(signingSecret());
 }
 
-export async function verifyImpersonatedTeamId(token: string): Promise<string | null> {
+export async function verifyImpersonatedTeamId(token: string, userId: string): Promise<string | null> {
     try {
-        const { payload } = await jwtVerify(token, secretEnforcer());
-        return payload.teamId as string;
+        if (!isObjectId(userId)) return null;
+        const { payload } = await jwtVerify(token, signingSecret(), {
+            algorithms: ["HS256"], issuer, audience, subject: userId,
+        });
+        return isObjectId(payload.teamId) ? payload.teamId : null;
     } catch {
-        return null; // Invalid signature, expired, or tampered
+        return null;
     }
 }
