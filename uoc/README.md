@@ -1,4 +1,35 @@
 # Universal Operations Core (UOC)
+
+## Current authoritative baseline — Phase 2 closed (2026-12-27, AST)
+
+**Status:** Phase 1 isolated runtime validation and Phase 2 consolidated acceptance passed; the Phase 2 candidate was integrated. Phase 3 is **not authorized or started**. This summary supersedes historical pending-status statements below; the historical entries remain for audit and traceability.
+
+### Baseline and evidence
+- Working branch: `uoc/development`. Certified code snapshot and frozen reference `uoc/phase2-consolidated`: [`3a224ffacefd9fb06edd5e6783f6307fc05561b1`](https://github.com/absolemlee/crm-basalt/commit/3a224ffacefd9fb06edd5e6783f6307fc05561b1). Fast-forward integration from `fb65e54dba638f246233d9970667f7a85dbcf69c` verified at 19:40 AST. All 15 development-only documentation commits were preserved in the two-parent candidate.
+- [Consolidated acceptance run 52186654576](https://github.com/absolemlee/crm-basalt/actions/runs/52186654576), job 161376498213, concluded **success** at 19:21 AST. Immutable manifest/lock, clean Docker install and Prisma schema validation, production compilation, internal network/no published ports/negative external TCP probe, synthetic credentials session/CRM read and contact CRUD, retired blockchain paths and dependency/scraper fixtures passed.
+- Exact acceptance JSON emitted by the final gate:
+  ```json
+  {"install":"success","compile":"success","network":"success","smoke":"success","audit":{"info":0,"low":4,"moderate":6,"high":0,"critical":0,"total":10},"productionAudit":{"info":0,"low":4,"moderate":8,"high":0,"critical":0,"total":12}}
+  ```
+- [Evidence artifact 18006542463](https://github.com/absolemlee/crm-basalt/actions/runs/52186654576/artifacts/18006542463), `consolidated-phase2-evidence`, SHA256 `90aca158ee41ed0d3d85d46bb91a86dfc19913c09fb8fe285d7ab2624b54104f` (GitHub upload and artifact metadata agree; expires 2027-03-27, archive not independently downloaded in this consolidation).
+- [Post-integration Phase 1 regression 52189600152](https://github.com/absolemlee/crm-basalt/actions/runs/52189600152), job 161385933826, concluded **success** at 19:46 AST; Mongo replica readiness, clean build, schema, internal network, inside-container HTTP 200 and disposal of containers/network/volume verified. No pending runs for the certified commit at 20:10 AST.
+- Prior blocker: run 51978361600 had 24 high and zero critical in each audit graph. Final snapshots have zero high/critical in both. Moderate/low counts are current audit snapshots, not proof of general application security.
+
+### Consolidation and change control
+- `main` still resolves to the original baseline `6864cfeeb1949b2000a675b0563abba32c75dcf7`. No main merge, production deployment, live credentials, destructive migration, external-service activation or Phase 3 changes.
+- Branch comparison at 20:12 AST: `uoc/blockchain-free` and `uoc/dependency-remediation` are fully ancestral (zero unique commits). `uoc/dependency-targeted` has one unique experimental workflow commit affecting only `.github/workflows/uoc-targeted-security.yml`; its experiments are superseded by the validated consolidated manifest, lock and pipeline. Do not merge it. Retain all three for historical traceability; no branch deletions or force-pushes. No open pull requests returned.
+- Use `.github/workflows/uoc-phase2-consolidated.yml` and its acceptance artifact as the Phase 2 authority. Historical targeted/remediation and initial Phase 2 workflow runs are evidence, not the current gate; do not dispatch obsolete mutation/experimental workflows. Phase 1 workflow remains a regression check.
+- The documentation-only handoff commit following the certified snapshot leaves all runtime, manifest, lockfile, schema and workflow files unchanged. Preserve the frozen certified ref; future code changes require fresh applicable validation.
+
+### Remaining limitations and Phase 3 handoff (not execution)
+- CI isolation used an actual negative TCP probe to one external endpoint and verified no published ports; this is not comprehensive network testing. Local workstation host-loopback access at `127.0.0.1:3100` is configured but was not successfully verified (earlier host probe failed). Workstation setup must verify it before relying on a browser outside the container; inside-container access was independently verified. Do not relax internal network restrictions to make a local probe pass.
+- The 6 moderate/4 low full and 8 moderate/4 low production advisories remain tracked for review; counts are separate dependency graphs. Review deprecated dependencies and install-script warnings in future maintenance.
+- Blockchain integration is deferred. Active wallet/settlement and insecure legacy receipt entry points are retired and tested fail-closed; inert fields, historical data and static references remain. No wallet linking, payment activation or future settlement work without owner approval.
+- Phase 3 must begin with application-level authorization and tenant isolation (A01, A05, A07): inventory routes and roles, fix fail-open/unscoped Prisma access and the identified lead-list fallback/contact-delete authorization, verify record ownership and cross-tenant negative tests, then address audit coverage. Do not infer these risks are resolved by the Phase 2 dependency gate. Preserve conventional authentication/CRM/invoices and build reproducibility. No Phase 3 implementation until the owner authorizes it.
+- Rollback, if required: review and revert only the affected changes on a new development candidate with validation; never reset or force-push development, modify main, or manipulate production data.
+
+## Historical execution record
+
 ## Phase 1 — isolated development baseline
 Date: 2026-12-26. Owner decision: adopt BasaltCRM as modifiable foundational code; retain MIT notices. Baseline: absolemlee/crm-basalt main, commit 6864cfeeb1949b2000a675b0563abba32c75dcf7, package version 1.3.2. No change to main or live Mameyal.
 Mission: communicative and economic autonomy through accessible, agent-operated community and enterprise infrastructure.
