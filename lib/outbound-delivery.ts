@@ -32,7 +32,7 @@ async function eligible(db: DB, scope: Scope): Promise<Delivery | null> {
     const campaign = await db.crm_Outreach_Campaigns.findFirst({ where: { id: item.campaign, team_id: actor.teamId,
         status: kind === "initial" ? "ACTIVE" : { in: ["ACTIVE","COMPLETED"] },
         ...(actor.isAdmin ? {} : { OR: [{ user: actor.userId }, { assigned_users: { has: actor.userId } }] }) } });
-    if (!campaign || !isObjectId(campaign.user)) return null;
+    if (!campaign || !isObjectId(campaign.user) || (campaign.manifest_locked && (!item.lead || !campaign.manifest_lead_ids.includes(item.lead)))) return null;
     const campaignOwner = await resolveMailboxActor(campaign.user, db);
     if (!campaignOwner || campaignOwner.teamId !== actor.teamId) return null;
     if (item.account_id && !await db.crm_Accounts.findFirst({ where: { id: item.account_id, team_id: actor.teamId }, select: { id: true } })) return null;

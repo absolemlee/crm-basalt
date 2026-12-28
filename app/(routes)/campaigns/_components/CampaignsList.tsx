@@ -363,23 +363,23 @@ export default function CampaignsList() {
                                                     className="text-red-400 focus:text-red-300 focus:bg-red-500/10"
                                                     onClick={async (e) => {
                                                         e.stopPropagation();
-                                                        if (!confirm(`Delete "${campaign.name}"? This will reset all leads and cancel CRON jobs.`)) return;
+                                                        if (!confirm(`Archive "${campaign.name}"? Delivery history will be retained and scheduled jobs stopped.`)) return;
                                                         try {
                                                             const res = await fetch(`/api/campaigns/${campaign.id}`, { method: "DELETE" });
                                                             if (res.ok) {
-                                                                toast.success("Campaign deleted");
+                                                                toast.success("Campaign archived");
                                                                 mutate();
                                                             } else {
                                                                 const err = await res.json();
                                                                 toast.error(err.message || "Delete failed");
                                                             }
                                                         } catch {
-                                                            toast.error("Failed to delete campaign");
+                                                            toast.error("Failed to archive campaign");
                                                         }
                                                     }}
                                                 >
                                                     <Trash2 className="w-4 h-4 mr-2" />
-                                                    Delete Campaign
+                                                    Archive Campaign
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
                                         </DropdownMenu>

@@ -840,12 +840,15 @@ export default function FirstContactWizard({ isOpen, onClose, leadIds, leadData,
               } : { enabled: false },
             }),
           });
-          if (campaignRes.ok) {
-            const campaignData = await campaignRes.json();
-            newCampaignId = campaignData.id;
+          const campaignData = await campaignRes.json().catch(()=>({}));
+          if (!campaignRes.ok || !campaignData.id) {
+            toast.error(campaignData.message || "Campaign could not be created; nothing dispatched");
+            return;
           }
+          newCampaignId = campaignData.id;
         } catch (e) {
-          console.error("[OUTREACH] Campaign creation error:", e);
+          toast.error("Campaign creation failed; nothing dispatched");
+          return;
         }
 
         // Step 2: Fire-and-forget the actual sends with chunking mechanism

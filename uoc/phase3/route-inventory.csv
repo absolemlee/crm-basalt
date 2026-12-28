@@ -47,11 +47,11 @@ app/api/calendar/preferences/route.ts,GET POST,true,true,false,true,true,unrevie
 app/api/calendar/pulse/route.ts,GET,true,false,false,false,false,unreviewed
 app/api/calendar/record-briefing/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/calendar/schedule/route.ts,POST,true,true,false,true,true,unreviewed
-app/api/campaigns/[sequenceId]/approve/route.ts,POST DELETE,true,false,false,true,true,unreviewed
-app/api/campaigns/[sequenceId]/auto-reply/route.ts,POST,true,false,true,true,true,inbound-security-candidate
-app/api/campaigns/[sequenceId]/repair/route.ts,POST,true,true,false,true,true,unreviewed
-app/api/campaigns/[sequenceId]/route.ts,GET PATCH DELETE,true,false,true,true,true,unreviewed
-app/api/campaigns/route.ts,PUT POST GET,true,true,true,true,true,unreviewed
+app/api/campaigns/[sequenceId]/approve/route.ts,POST DELETE,true,false,false,true,true,campaign-manifest-permission-candidate
+app/api/campaigns/[sequenceId]/auto-reply/route.ts,POST,true,false,true,true,true,campaign-manifest-permission-candidate
+app/api/campaigns/[sequenceId]/repair/route.ts,POST,true,true,false,true,true,campaign-manifest-permission-candidate
+app/api/campaigns/[sequenceId]/route.ts,GET PATCH DELETE,true,false,true,true,true,campaign-manifest-permission-candidate
+app/api/campaigns/route.ts,PUT POST GET,true,true,true,true,true,campaign-manifest-permission-candidate
 app/api/careers/route.ts,GET POST PUT DELETE,true,false,false,true,true,unreviewed
 app/api/chat/analyze/route.ts,POST,true,false,true,true,false,unreviewed
 app/api/chat/route.ts,POST,true,true,true,true,true,unreviewed

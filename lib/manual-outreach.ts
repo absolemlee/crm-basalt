@@ -24,7 +24,7 @@ async function loadTarget(db: DB, actor: MailboxActor, campaignId: string, leadI
         db.crm_Outreach_Campaigns.findFirst({ where: { id: campaignId, ...campaignScope(actor) } }),
         db.crm_Leads.findFirst({ where: { id: leadId, ...leadScope(actor) } }),
     ]);
-    if (!campaign || !campaign.user || !lead) return null;
+    if (!campaign || !campaign.user || !lead || (campaign.manifest_locked && !campaign.manifest_lead_ids.includes(leadId))) return null;
     const owner = await resolveMailboxActor(campaign.user, db);
     if (!owner || owner.teamId !== actor.teamId) return null;
     if (lead.accountsIDs && !await db.crm_Accounts.findFirst({ where: { id: lead.accountsIDs, team_id: actor.teamId }, select: { id: true } })) return null;

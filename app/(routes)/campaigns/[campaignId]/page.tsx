@@ -230,14 +230,14 @@ export default function CampaignDetailPage() {
             const res = await fetch(`/api/campaigns/${campaignId}`, { method: "DELETE" });
             if (res.ok) {
                 const data = await res.json();
-                toast.success(`Campaign deleted. ${data.cleaned?.leadsReset || 0} leads reset, ${data.cleaned?.cronJobsCancelled || 0} CRON jobs cancelled.`);
+                toast.success(data.message || "Campaign archived");
                 router.push("/campaigns");
             } else {
                 const err = await res.json();
-                toast.error(err.message || "Delete failed");
+                toast.error(err.message || "Archive failed");
             }
         } catch (e: any) {
-            toast.error(e?.message || "Delete failed");
+            toast.error(e?.message || "Archive failed");
         }
         setDeleting(false);
         setConfirmDelete(false);
@@ -735,7 +735,7 @@ export default function CampaignDetailPage() {
                             onClick={() => setConfirmDelete(true)}
                         >
                             <Trash2 className="w-4 h-4" />
-                            Delete
+                            Archive
                         </Button>
                     </div>
                 </div>
@@ -1328,17 +1328,17 @@ export default function CampaignDetailPage() {
                                     <AlertTriangle className="w-5 h-5 text-red-400" />
                                 </div>
                                 <div>
-                                    <h3 className="font-bold text-lg">Delete Campaign</h3>
+                                    <h3 className="font-bold text-lg">Archive Campaign</h3>
                                     <p className="text-sm text-muted-foreground">This action cannot be undone.</p>
                                 </div>
                             </div>
                             <div className="bg-red-500/5 border border-red-500/20 rounded-lg p-3 space-y-1">
                                 <p className="text-sm">This will:</p>
                                 <ul className="text-sm text-muted-foreground list-disc pl-5 space-y-0.5">
-                                    <li>Delete all outreach items for this campaign</li>
-                                    <li>Reset all leads back to <span className="text-white font-bold">IDLE</span> status</li>
+                                    <li>Retain outreach items and delivery history</li>
+                                    <li>Preserve lead status and consent records</li>
                                     <li>Cancel all CRON jobs linked to this campaign</li>
-                                    <li>Permanently delete the campaign record</li>
+                                    <li>Archive the campaign without erasing its record</li>
                                 </ul>
                             </div>
                             <div className="flex gap-2 justify-end">
@@ -1352,9 +1352,9 @@ export default function CampaignDetailPage() {
                                     className="gap-2"
                                 >
                                     {deleting ? (
-                                        <><Loader2 className="w-4 h-4 animate-spin" /> Deleting...</>
+                                        <><Loader2 className="w-4 h-4 animate-spin" /> Archiving...</>
                                     ) : (
-                                        <><Trash2 className="w-4 h-4" /> Delete Campaign</>
+                                        <><Trash2 className="w-4 h-4" /> Archive Campaign</>
                                     )}
                                 </Button>
                             </div>

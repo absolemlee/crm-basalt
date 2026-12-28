@@ -428,6 +428,10 @@ model crm_Outreach_Campaigns {
   user    String? @db.ObjectId
   team_id String? @db.ObjectId
 
+  // Explicit primary-lead recipient manifest for newly managed campaigns.
+  manifest_locked Boolean? @default(false)
+  manifest_lead_ids String[] @db.ObjectId
+
   // Members assigned to work on this campaign (for collaboration)
   assigned_users String[] @db.ObjectId
 
