@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { signIn } from "next-auth/react";
+import { signIn, getProviders } from "next-auth/react";
 import Link from "next/link";
 
 import { Icons } from "@/components/ui/icons";
@@ -53,6 +53,8 @@ import LoadingComponent from "@/components/LoadingComponent";
 
 export function LoginComponent() {
   const oauthEnabled = process.env.NEXT_PUBLIC_ENABLE_OAUTH === "true";
+  const [providers, setProviders] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => { if (oauthEnabled) getProviders().then(p => setProviders(Object.values(p || {}).filter(v => v.type === "oauth"))).catch(() => setProviders([])); }, [oauthEnabled]);
   const [isLoading, setIsLoading] = useState(false);
   const [show, setShow] = useState(false);
   //State for dialog to be by opened and closed by DialogTrigger
@@ -101,62 +103,6 @@ export function LoginComponent() {
     },
   });
 
-  const loginWithGoogle = async () => {
-    setIsLoading(true);
-    try {
-      await signIn("google", {
-        callbackUrl: dashboardPath,
-        //callbackUrl: "/",
-      });
-    } catch (error) {
-      console.log(error, "error");
-      toast({
-        variant: "destructive",
-        description:
-          "Something went wrong while logging with your Google account.",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const loginWithGitHub = async () => {
-    setIsLoading(true);
-    try {
-      await signIn("github", {
-        callbackUrl: dashboardPath,
-        //callbackUrl: "/",
-      });
-    } catch (error) {
-      console.log(error, "error");
-      toast({
-        variant: "destructive",
-        description:
-          "Something went wrong while logging with your Google account.",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-  const loginWithMicrosoft = async () => {
-    setIsLoading(true);
-    try {
-      await signIn("azure-ad", {
-        callbackUrl: dashboardPath,
-      });
-    } catch (error) {
-      console.log(error, "error");
-      toast({
-        variant: "destructive",
-        description:
-          "Something went wrong while logging with your Microsoft account.",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  //Login with username(email)/password
   async function onSubmit(data: LoginFormValues) {
     setIsLoading(true);
     try {
@@ -330,35 +276,11 @@ export function LoginComponent() {
       <CardContent className="grid gap-4">
         {mfaStep === "login" ? (
           <>
-            {oauthEnabled && (
+            {oauthEnabled && providers.length > 0 && (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <Button variant="outline" onClick={loginWithGitHub} className="px-0">
-                    <Icons.gitHub className="mr-2 h-4 w-4" />
-                    Github
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={loginWithGoogle}
-                    disabled={isLoading}
-                    className="px-0"
-                  >
-                    {isLoading ? (
-                      <Icons.google className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Icons.google className="mr-2 h-4 w-4" />
-                    )}{" "}
-                    Google
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={loginWithMicrosoft}
-                    disabled={isLoading}
-                    className="px-0"
-                  >
-                    <Icons.microsoft className="mr-2 h-4 w-4" />
-                    Microsoft
-                  </Button>
+                  {providers.map(provider => <Button key={provider.id} variant="outline" disabled={isLoading}
+                    onClick={() => signIn(provider.id, { callbackUrl: dashboardPath })}>{provider.name}</Button>)}
                 </div>
                 <div className="relative">
                   <div className="absolute inset-0 flex items-center">

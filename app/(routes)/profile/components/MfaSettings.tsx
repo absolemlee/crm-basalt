@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { signIn, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,6 +58,24 @@ export function MfaSettings({ user }: MfaSettingsProps) {
         return { currentPassword };
     };
 
+    const [oauthLinks, setOAuthLinks] = useState<{ provider: string }[]>([]);
+    const [oauthProviders, setOAuthProviders] = useState<string[]>([]);
+    const [oauthReady, setOAuthReady] = useState(false);
+    useEffect(() => {
+        axios.get("/api/user/oauth-links").then(({ data }) => {
+            setOAuthLinks(data.links); setOAuthProviders(data.available); setOAuthReady(true);
+        }).catch(() => {});
+    }, []);
+    const changeOAuth = async (action: "start" | "unlink", provider: string) => {
+        setLoading(true);
+        try {
+            await axios.post("/api/user/oauth-links", { action, provider, ...await reauthentication() });
+            if (action === "start") await signIn(provider, { callbackUrl: "/oauth-link/confirm" });
+            else await signOut({ callbackUrl: "/sign-in" });
+        } catch (error: any) {
+            toast({ title: "External account link", description: error?.response?.data?.error || error?.message || "Unable to change link.", variant: "destructive" });
+        } finally { setCurrentPassword(""); setExistingCode(""); setLoading(false); }
+    };
     const fetchMfaSetup = async (type: string) => {
         setLoading(true);
         try {
@@ -330,6 +349,18 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                         </div>
                     </div>
                 )}
+            {oauthReady && <div className="space-y-3 border-t pt-4">
+                <h3 className="font-semibold">External login providers</h3>
+                <p className="text-sm text-muted-foreground">Link only after verifying your current password and existing factor. Accounts with local MFA or privileged roles must use local credentials until OAuth step-up is available.</p>
+                {Array.from(new Set([...oauthProviders, ...oauthLinks.map(link => link.provider)])).map(provider => {
+                    const linked = oauthLinks.some(link => link.provider === provider);
+                    return <div key={provider} className="flex items-center justify-between">
+                        <span>{provider}</span>
+                        <Button type="button" variant="outline" disabled={loading} onClick={() => changeOAuth(linked ? "unlink" : "start", provider)}>{linked ? "Unlink" : "Link"}</Button>
+                    </div>;
+                })}
+                {oauthProviders.length === 0 && oauthLinks.length === 0 && <p>No external login providers configured.</p>}
+            </div>}
             </CardContent>
         </Card>
     );

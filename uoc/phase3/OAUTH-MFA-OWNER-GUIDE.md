@@ -1,0 +1,44 @@
+# UOC identity provider and MFA setup (Phase 3 candidate)
+Status: implementation candidate; live OAuth activation and local OAuth MFA step-up are not yet certified. Do not configure production or share provider secrets in chat.
+
+## 1. Choose an authorized test hostname
+Use one HTTPS hostname that you control, denoted `https://TEST-HOST` below. This is a placeholder, not a confirmed domain. The application's `NEXTAUTH_URL` must match that hostname exactly; configure `JWT_SECRET` through the deployment's secret store. Never commit .env or provider secrets. Enable the sign-in UI with `NEXT_PUBLIC_ENABLE_OAUTH=true` only when an authorized test environment exists. Keep credentials login available.
+
+## 2. Provider registrations
+| Provider | Where to configure | Redirect URI | Candidate environment keys |
+|---|---|---|---|
+| Google | [Google OAuth console instructions](https://developers.google.com/identity/protocols/oauth2/web-server) | https://TEST-HOST/api/auth/callback/google | GOOGLE_ID, GOOGLE_SECRET |
+| Facebook | [Facebook Login](https://developers.facebook.com/docs/facebook-login/overview/) | https://TEST-HOST/api/auth/callback/facebook | FACEBOOK_ID, FACEBOOK_SECRET |
+| Apple | [Sign in with Apple for the web](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/) | https://TEST-HOST/api/auth/callback/apple | APPLE_ID, APPLE_SECRET |
+| X / Twitter | [OAuth 2.0 authorization code with PKCE](https://docs.x.com/fundamentals/authentication/oauth-2-0/user-access-token) | https://TEST-HOST/api/auth/callback/twitter | TWITTER_ID, TWITTER_SECRET |
+| GitHub (existing optional) | [Register an OAuth app](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) | https://TEST-HOST/api/auth/callback/github | GITHUB_ID, GITHUB_SECRET |
+
+- Google: create a web OAuth client; configure consent and test users while in testing mode. Use login-specific credentials rather than reusing Gmail/calendar integration permissions. Request basic identity.
+- Facebook: create a Meta app with Facebook Login; add the exact valid OAuth redirect URI and test roles; complete the applicable app review and live-mode requirements before enabling public access. No social posting or messaging permission is needed for identity.
+- Apple: confirm eligibility and the primary App ID with Sign in with Apple enabled, associate a Services ID; register and verify domains and exact HTTPS return URL. Configure the Services ID as client ID and a signed, expiring client-secret JWT generated securely with the Apple signing key (not the raw .p8 file). Store the signing key separately, track secret expiry and rotate before expiration. [Apple configuration prerequisites](https://developer.apple.com/documentation/signinwithapple/configuring-your-environment-for-sign-in-with-apple). Apple relay addresses and profile details are not account ownership proof.
+- X: use an OAuth 2.0 confidential web app with PKCE, register the exact URL, request only the identity-compatible scopes. The installed NextAuth v4 Twitter provider uses the `twitter` callback name and OAuth 2.0; X may return no email. Verify current app access tier and supported scopes before activating.
+- GitHub: preserve the existing optional integration using a separate login OAuth app. Azure configuration is preserved but disabled for identity until tenant/issuer validation is implemented.
+- Database SystemAuthConfig rows may override environment configurations; a disabled row takes precedence. New credentials should be held in the authorized secret store. Do not expose secrets in tickets, logs, screenshots, chat, or repo.
+
+## 3. Meta ecosystem and later channels
+Facebook is the general login. [Instagram professional-account API](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/changelog) concerns business/creator accounts, not universal personal Instagram sign-in; its explicit connector/account association remains pending. [WhatsApp authentication templates](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/) deliver phone-number OTPs, not a general OAuth identity provider; phone verification, challenge lifecycle and delivery configuration remain pending. WhatsApp OTP alone is not privileged MFA. Telegram implementation and pilot are deferred until Phase 10 is certified.
+
+## 4. Link or unlink an existing local account (after test environment is authorized)
+1. Sign in using the existing verified local password; account must be active and not forced to reset. An old OAuth-only account should establish a local password through approved verified recovery, not automatic email matching.
+2. Profile > Security/MFA > External login providers. Enter current password and, if enrolled, a fresh authenticator code or use the existing passkey when prompted. Choose Link.
+3. Authenticate with the desired external provider and review the linked provider confirmation. Confirm while signed into the same local account. The intent expires after five minutes; cancel/retry if it expires. The link is unique to the provider/app/subject and does not replace local email or tenant membership.
+4. Sign in again after confirmation (prior sessions are revoked). Direct provider login is currently limited to linked nonprivileged accounts without local MFA. MFA and privileged accounts must use local credentials until OAuth step-up is separately validated.
+5. Unlink requires current password plus existing MFA proof when enrolled, and revokes prior sessions. Keep local credentials to avoid lockout.
+
+## 5. MFA enrollment and verification
+In Profile Security, enter current password. For an authenticator app, scan the server-issued QR and enter a fresh six-digit code. For a passkey, follow the browser's verification prompt on the authorized origin. Adding/removing a factor revokes sessions; sign in again and verify it works. Management requires current password and an existing factor once enrolled. Privileged accounts cannot remove their last configured factor. Recovery-code lifecycle, lost-factor recovery, encryption of existing TOTP secrets, mandatory privileged bootstrap and OAuth MFA step-up remain certification work; do not enable mandatory roll-out until they are verified. Do not disclose QR seeds, verification codes, passkey receipts or recovery material.
+
+## 6. Acceptance checklist before live activation
+- Isolated CI acceptance (all prior gates plus OAuth identity contract), review evidence artifacts.
+- Authorized nonproduction HTTPS environment, exact callback URLs, secret storage, provider test user/consent.
+- Real provider round-trip for each enabled provider, including Apple form_post and X no-email, only after owner authorizes external tests.
+- Explicit link+confirm, duplicate/cross-account denial, unlink, expired/cancelled/replayed intent, wrong origin, disabled/changed provider configuration, revoked session, suspended/foreign tenant.
+- Local credentials and configured MFA, passkey/TOTP replay prevention; confirm OAuth cannot bypass MFA or forced reset.
+- Provider-local MFA step-up, recovery and privileged enforcement before broader rollout.
+
+References: [NextAuth OAuth provider options](https://next-auth.js.org/configuration/providers/oauth), [NextAuth Google provider](https://next-auth.js.org/providers/google). Provider requirements and access tiers must be rechecked when registering actual apps.

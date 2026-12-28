@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import { externalIdentityKey, hashOAuthValue, providerNamespace } from "../../lib/oauth-policy";
+import { stageOAuthLink, completeOAuthLink, resolveOAuthUser } from "../../lib/oauth-identity";
+const db = new PrismaClient();
+const suffix = () => randomBytes(8).toString("hex");
+async function main() {
+  assert.match(process.env.DATABASE_URL || "", /^mongodb:\/\/mongo:27017\/uoc_dev\?replicaSet=uocdev$/);
+  const team = await db.team.create({ data: { name: "Synthetic OAuth", slug: "oauth-" + suffix(), subscription_plan: "STARTER" } });
+  const newUser = (role: "MEMBER" | "ADMIN" = "MEMBER") => db.users.create({ data: { email: suffix()+"@example.invalid", userStatus: "ACTIVE", team_id: team.id, team_role: role } });
+  const owner = await newUser(), other = await newUser(), admin = await newUser("ADMIN");
+  const ns = providerNamespace("google", "fixture-app")!;
+  const acct = { type: "oauth", provider: "google", providerAccountId: suffix(), email: owner.email };
+  const key = externalIdentityKey(acct, ns)!;
+  assert.notEqual(key, externalIdentityKey(acct, providerNamespace("google", "other-app")));
+  assert.equal(externalIdentityKey({...acct,email:other.email},ns),key);
+  assert.equal(externalIdentityKey({...acct,providerAccountId:""},ns),null);
+  assert.equal(providerNamespace("telegram","app"),null);
+  assert.equal(await resolveOAuthUser(key),null);
+  async function intent(user:any, provider="google", namespace=ns, expired=false) {
+    const token = randomBytes(32).toString("base64url");
+    await db.oAuthLinkIntent.deleteMany({where:{userId:user.id}});
+    await db.oAuthLinkIntent.create({data:{tokenHash:hashOAuthValue(token),userId:user.id,sessionVersion:user.session_version,provider,namespace,expiresAt:new Date(Date.now()+(expired?-1000:300000))}});
+    return token;
+  }
+  const expired=await intent(owner,"google",ns,true);
+  assert.equal(await stageOAuthLink(expired,"google",ns,key),false);
+  const token=await intent(owner);
+  assert.equal(await stageOAuthLink(randomBytes(32).toString("base64url"),"google",ns,key),false);
+  assert.equal(await stageOAuthLink(token,"facebook",ns,key),false);
+  assert.equal(await stageOAuthLink(token,"google",providerNamespace("google","different")!,key),false);
+  assert.equal(await completeOAuthLink(token,owner.id,owner.session_version,ns),false);
+  assert.equal(await stageOAuthLink(token,"google",ns,key),true);
+  assert.equal(await stageOAuthLink(token,"google",ns,key),false);
+  assert.equal(await completeOAuthLink(token,other.id,other.session_version,ns),false);
+  assert.equal(await completeOAuthLink(token,owner.id,owner.session_version+1,ns),false);
+  assert.equal(await completeOAuthLink(token,owner.id,owner.session_version,ns),true);
+  assert.equal(await completeOAuthLink(token,owner.id,owner.session_version,ns),false);
+  assert.equal((await resolveOAuthUser(key))?.id,owner.id);
+  const conflicting=await intent(other);
+  assert.equal(await stageOAuthLink(conflicting,"google",ns,key),true);
+  assert.equal(await completeOAuthLink(conflicting,other.id,other.session_version,ns),false);
+  assert.equal((await resolveOAuthUser(key))?.id,owner.id);
+  const two=await db.users.findUniqueOrThrow({where:{id:owner.id}});
+  assert.equal(two.session_version,owner.session_version+1);
+  await db.users.update({where:{id:owner.id},data:{mfaEnabled:true}});
+  assert.equal(await resolveOAuthUser(key),null);
+  await db.users.update({where:{id:owner.id},data:{mfaEnabled:false,mustChangePassword:true}});
+  assert.equal(await resolveOAuthUser(key),null);
+  const adminKey=externalIdentityKey({...acct,providerAccountId:suffix()},ns)!;
+  const adminToken=await intent(admin);
+  assert.equal(await stageOAuthLink(adminToken,"google",ns,adminKey),true);
+  assert.equal(await completeOAuthLink(adminToken,admin.id,admin.session_version,ns),true);
+  assert.equal(await resolveOAuthUser(adminKey),null);
+  // Subject without email is valid; email is never a matching key.
+  assert.ok(externalIdentityKey({type:"oauth",provider:"twitter",providerAccountId:"12345"},providerNamespace("twitter","fixture")));
+  console.log("Synthetic verified-callback identity contract: namespace, no email association, nonce binding, expiry, atomic consumption, collisions, revocation and MFA/privileged denial passed.");
+}
+main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await db.$disconnect(); const {prismadb}=await import("../../lib/prisma"); await prismadb.$disconnect();});

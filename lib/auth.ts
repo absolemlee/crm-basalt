@@ -3,28 +3,16 @@ import { prismadb } from "@/lib/prisma";
 import { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import GitHubProvider from "next-auth/providers/github";
-import AzureADProvider from "next-auth/providers/azure-ad";
+import FacebookProvider from "next-auth/providers/facebook";
+import AppleProvider from "next-auth/providers/apple";
+import TwitterProvider from "next-auth/providers/twitter";
+import { supportedLoginProviders, providerNamespace, externalIdentityKey } from "./oauth-policy";
+import { resolveOAuthUser } from "./oauth-identity";
 import CredentialsProvider from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs";
 import { comparePassword } from "@/lib/password-utils";
-import { newUserNotify } from "./new-user-notify";
 import { logActivityInternal } from "@/actions/audit";
-import { canonicalEmail, currentSessionMatches, oauthMaySignIn, SESSION_MAX_AGE_SECONDS } from "@/lib/session-policy";
+import { currentSessionMatches, SESSION_MAX_AGE_SECONDS } from "@/lib/session-policy";
 import { isObjectId } from "@/lib/tenant-policy";
-
-function getGoogleCredentials(): { clientId: string; clientSecret: string } {
-  const clientId = process.env.GOOGLE_ID;
-  const clientSecret = process.env.GOOGLE_SECRET;
-  if (!clientId || clientId.length === 0) {
-    // console.warn("Missing GOOGLE_ID");
-    return { clientId: "", clientSecret: "" };
-  }
-  if (!clientSecret || clientSecret.length === 0) {
-    // console.warn("Missing GOOGLE_SECRET");
-    return { clientId: "", clientSecret: "" };
-  }
-  return { clientId, clientSecret };
-}
 
 export const authOptions: NextAuthOptions = {
   secret: process.env.JWT_SECRET,
@@ -35,25 +23,6 @@ export const authOptions: NextAuthOptions = {
   },
 
   providers: [
-    // Static providers (Env driven) as fallback
-    GoogleProvider({
-      clientId: getGoogleCredentials().clientId,
-      clientSecret: getGoogleCredentials().clientSecret,
-    }),
-
-    GitHubProvider({
-      name: "github",
-      clientId: process.env.GITHUB_ID || "",
-      clientSecret: process.env.GITHUB_SECRET || "",
-    }),
-
-
-    AzureADProvider({
-      clientId: process.env.AZURE_CLIENT_ID || "",
-      clientSecret: process.env.AZURE_CLIENT_SECRET || "",
-      tenantId: process.env.AZURE_TENANT_ID || "common",
-    }),
-
     CredentialsProvider({
       name: "credentials",
       credentials: {
@@ -95,7 +64,7 @@ export const authOptions: NextAuthOptions = {
 
         if (!user?.password) {
           throw new Error(
-            "Account exists but no password is set. Sign in with Google/GitHub or use 'Forgot password' to set one."
+            "Account has no local password. Use Forgot password to recover access."
           );
         }
 
@@ -148,72 +117,26 @@ export const authOptions: NextAuthOptions = {
   ],
   events: {
     // Update lastLoginAt only on sign-in to avoid concurrent session-triggered writes
-    async signIn({ user }: any) {
-      const email = canonicalEmail(user?.email);
-      if (!email) return;
-      try {
-        const local = await prismadb.users.findUnique({ where: { email }, select: { id: true, team_id: true, userStatus: true } });
-        if (!local || local.userStatus !== "ACTIVE") return;
-        await prismadb.users.update({ where: { id: local.id }, data: { lastLoginAt: new Date() } });
-        await logActivityInternal(local.id, "LOGIN_SUCCESS", "Auth", "User logged in successfully", local.team_id);
-      } catch (_err) {
-        // swallow to avoid deadlocks during concurrent sign-ins
-        console.error("Error in signIn event:", _err);
-      }
+    async signIn({ user, account }: any) {
+      if (account?.provider !== "credentials" || !isObjectId(user?.id)) return;
+      await recordLocalLogin(user.id);
     },
   },
   callbacks: {
-    async signIn({ user, account, profile }: any) {
-      if (account?.provider === "credentials") return !!isObjectId(user?.id);
-      const email = canonicalEmail(user?.email);
-      if (!email || account?.type !== "oauth") return false;
-
-      // Google provides a verified-email claim. GitHub's standard provider may
-      // return an unverified address, so independently check the verified primary.
-      let verified = account.provider === "google" && profile?.email_verified === true &&
-        canonicalEmail(profile.email) === email;
-      if (account.provider === "github" && typeof account.access_token === "string") {
-        try {
-          const response = await fetch("https://api.github.com/user/emails", {
-            headers: { Authorization: `Bearer ${account.access_token}`, Accept: "application/vnd.github+json" },
-            signal: AbortSignal.timeout(10000),
-          });
-          if (response.ok) {
-            const addresses = await response.json();
-            verified = Array.isArray(addresses) && addresses.some((address: any) =>
-              address.primary === true && address.verified === true && canonicalEmail(address.email) === email);
-          }
-        } catch { return false; }
-      }
-      // Azure's mutable email claim is not a verified local identity binding.
-      // Keep it fail-closed until subject-based account linking is implemented.
-      if (!verified) return false;
-      let local = await prismadb.users.findUnique({ where: { email } });
-      if (!local) {
-        if (process.env.ALLOW_OPEN_REGISTRATION !== "true") return false;
-        local = await prismadb.users.create({
-          data: { email, name: user.name, avatar: user.image, is_admin: false, is_account_admin: false, userStatus: "ACTIVE" },
-        });
-      }
-      return oauthMaySignIn(local);
+    // OAuth callbacks are enabled only by the request-scoped handler below.
+    async signIn({ user, account }: any) {
+      return account?.provider === "credentials" && !!isObjectId(user?.id);
     },
     async jwt({ token, user, account }: any) {
       if (user) {
-        const email = canonicalEmail(user.email);
-        if (!email) throw new Error("Session identity missing");
-        const local = await prismadb.users.findUnique({ where: { email }, select: {
-          id: true, email: true, userStatus: true, session_version: true, mfaEnabled: true, mustChangePassword: true,
+        if (account?.provider !== "credentials" || !isObjectId(user.id)) throw new Error("Session identity invalid");
+        const local = await prismadb.users.findUnique({ where: { id: user.id }, select: {
+          id: true, email: true, userStatus: true, session_version: true,
         } });
-        if (!local || local.userStatus !== "ACTIVE" ||
-          (account?.provider === "credentials" ? (user.id !== local.id || user.session_version !== local.session_version) : !oauthMaySignIn(local)) ||
+        if (!local || local.userStatus !== "ACTIVE" || user.session_version !== local.session_version ||
           !Number.isSafeInteger(local.session_version) || local.session_version < 1) throw new Error("Session identity invalid");
-        token.id = local.id;
-        token.email = local.email;
-        token.session_version = local.session_version;
-        token.uocIssuedAt = Math.floor(Date.now() / 1000);
+        bindLocalToken(token, local);
       }
-      // Never renew an original-issued-at or revocation version from an
-      // already-issued credential. Missing historical token claims invalidate.
       return token;
     },
     async session({ token, session }: any) {
@@ -255,72 +178,100 @@ export const authOptions: NextAuthOptions = {
 };
 
 
-// Cache for dynamic options to avoid hitting DB on every request (1 min cache)
-let cachedOptions: NextAuthOptions | null = null;
-let lastCacheTime = 0;
-const CACHE_TTL = 60 * 1000;
+async function recordLocalLogin(id: string) {
+  try {
+    const local = await prismadb.users.findUnique({ where: { id }, select: { id: true, team_id: true, userStatus: true } });
+    if (!local || local.userStatus !== "ACTIVE") return;
+    await prismadb.users.update({ where: { id }, data: { lastLoginAt: new Date() } });
+    await logActivityInternal(id, "LOGIN_SUCCESS", "Auth", "User logged in successfully", local.team_id);
+  } catch { console.error("Login audit update failed"); }
+}
+
+function bindLocalToken(token: any, local: any) {
+  token.id = local.id;
+  token.sub = local.id;
+  token.email = local.email;
+  token.session_version = local.session_version;
+  token.uocIssuedAt = Math.floor(Date.now() / 1000);
+}
 
 export async function getDynamicAuthOptions(): Promise<NextAuthOptions> {
-  const now = Date.now();
-  if (cachedOptions && (now - lastCacheTime < CACHE_TTL)) {
-    return cachedOptions;
+  const options = { ...authOptions, providers: [...authOptions.providers] };
+  // DB configuration remains compatible for existing providers. Disabled rows
+  // override environment fallbacks; configuration errors fail closed.
+  const base = new URL(process.env.NEXTAUTH_URL || "http://invalid.invalid");
+  if (base.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)) return options;
+  const configs = await prismadb.systemAuthConfig.findMany();
+  const env: Record<string, [string | undefined, string | undefined]> = {
+    google: [process.env.GOOGLE_ID, process.env.GOOGLE_SECRET],
+    github: [process.env.GITHUB_ID, process.env.GITHUB_SECRET],
+    facebook: [process.env.FACEBOOK_ID, process.env.FACEBOOK_SECRET],
+    apple: [process.env.APPLE_ID, process.env.APPLE_SECRET],
+    twitter: [process.env.TWITTER_ID, process.env.TWITTER_SECRET],
+  };
+  for (const id of supportedLoginProviders) {
+    const row = configs.find((c: { provider: string }) => c.provider === id);
+    if (row && !row.enabled) continue;
+    const [clientId, clientSecret] = row ? [row.clientId, row.clientSecret] : env[id];
+    if (!clientId || !clientSecret || !providerNamespace(id, clientId)) continue;
+    if (id === "apple" && !process.env.NEXTAUTH_URL?.startsWith("https://")) continue;
+    const credentials = { clientId, clientSecret };
+    const provider = id === "google" ? GoogleProvider({ ...credentials, checks: ["pkce", "state", "nonce"] })
+      : id === "github" ? GitHubProvider({ ...credentials, checks: ["state"] })
+      : id === "facebook" ? FacebookProvider({ ...credentials, checks: ["state"] })
+      : id === "apple" ? AppleProvider({ ...credentials, checks: ["pkce", "state", "nonce"] })
+      : TwitterProvider({ ...credentials, version: "2.0", authorization: { params: { scope: "users.read tweet.read" } }, checks: ["pkce", "state"] });
+    options.providers.push(provider);
   }
+  // Azure legacy configuration is retained, but multi-tenant issuer validation
+  // must be implemented before it can be activated.
+  return options;
+}
 
-  // Start with base options (env vars)
-  // We clone providers to avoid mutating the exported static object indefinitely if we push/pop
-  const newOptions = { ...authOptions, providers: [...authOptions.providers] };
+export function configuredNamespace(options: NextAuthOptions, provider: string) {
+  const p: any = options.providers.find(p => p.id === provider && p.type === "oauth");
+  return providerNamespace(provider, p?.options?.clientId ?? p?.clientId);
+}
 
-  try {
-    const dbConfigs = await prismadb.systemAuthConfig.findMany({
-      where: { enabled: true }
-    });
-
-    // Add/Override providers from DB
-    for (const config of dbConfigs) {
-      if (config.provider === 'google') {
-        // Find existing index or append
-        const existingIndex = newOptions.providers.findIndex(p => p.id === 'google');
-        const provider = GoogleProvider({
-          clientId: config.clientId,
-          clientSecret: config.clientSecret
-        });
-        if (existingIndex >= 0) {
-          newOptions.providers[existingIndex] = provider;
-        } else {
-          newOptions.providers.push(provider);
-        }
-      } else if (config.provider === 'github') {
-        const existingIndex = newOptions.providers.findIndex(p => p.id === 'github');
-        const provider = GitHubProvider({
-          name: "github",
-          clientId: config.clientId,
-          clientSecret: config.clientSecret
-        });
-        if (existingIndex >= 0) {
-          newOptions.providers[existingIndex] = provider;
-        } else {
-          newOptions.providers.push(provider);
-        }
-      } else if (config.provider === 'azure-ad') {
-        const existingIndex = newOptions.providers.findIndex(p => p.id === 'azure-ad');
-        const provider = AzureADProvider({
-          clientId: config.clientId,
-          clientSecret: config.clientSecret,
-          tenantId: config.tenantId || "common",
-        });
-        if (existingIndex >= 0) {
-          newOptions.providers[existingIndex] = provider;
-        } else {
-          newOptions.providers.push(provider);
-        }
+export function requestOAuthOptions(options: NextAuthOptions, linkToken: string | undefined, apple: boolean): NextAuthOptions {
+  let verifiedLogin: { identityKey: string; id: string; version: number } | null = null;
+  const original = options.callbacks!;
+  const cookies = apple ? {
+    ...options.cookies,
+    pkceCodeVerifier: { name: "__Secure-next-auth.pkce.code_verifier", options: { httpOnly: true, sameSite: "none" as const, path: "/", secure: true, maxAge: 900 } },
+    state: { name: "__Secure-next-auth.state", options: { httpOnly: true, sameSite: "none" as const, path: "/", secure: true, maxAge: 900 } },
+    nonce: { name: "__Secure-next-auth.nonce", options: { httpOnly: true, sameSite: "none" as const, path: "/", secure: true, maxAge: 900 } },
+  } : options.cookies;
+  return { ...options, cookies, callbacks: { ...original,
+    async signIn(args) {
+      const account = args.account;
+      if (account?.provider === "credentials") return original.signIn!(args);
+      if (!account) return false;
+      const namespace = configuredNamespace(options, account.provider);
+      const key = externalIdentityKey(account, namespace);
+      if (!key || !namespace) return false;
+      if (linkToken) {
+        const { stageOAuthLink } = await import("./oauth-identity");
+        if (!await stageOAuthLink(linkToken, account.provider, namespace, key)) return false;
+        // A string redirect ends NextAuth sign-in without replacing the local session.
+        return new URL("/oauth-link/confirm", process.env.NEXTAUTH_URL).toString();
       }
-    }
-  } catch (error) {
-    console.error("Failed to fetch dynamic auth config:", error);
-    // Fallback to static env vars (newOptions already has them)
-  }
-
-  cachedOptions = newOptions;
-  lastCacheTime = now;
-  return newOptions;
+      const local = await resolveOAuthUser(key);
+      if (!local) return false;
+      verifiedLogin = { identityKey: key, id: local.id, version: local.session_version };
+      return true;
+    },
+    async jwt(args) {
+      if (!args.user || args.account?.provider === "credentials") return original.jwt!(args);
+      const local = verifiedLogin && await resolveOAuthUser(verifiedLogin.identityKey);
+      if (!local || local.id !== verifiedLogin!.id || local.session_version !== verifiedLogin!.version) throw new Error("Session identity invalid");
+      bindLocalToken(args.token, local);
+      args.token.name = local.name;
+      args.token.picture = local.avatar;
+      return args.token;
+    },
+  }, events: { ...options.events, async signIn(args) {
+    if (args.account?.provider === "credentials") return options.events?.signIn?.(args);
+    if (verifiedLogin) await recordLocalLogin(verifiedLogin.id);
+  } } };
 }
