@@ -1,18 +1,7 @@
-import { NextResponse } from "next/server";
-import { getDocuments } from "@/actions/documents/get-documents";
-import { requireApiAuth } from "@/lib/api-auth-guard";
-import { systemLogger } from "@/lib/logger";
-
-export async function GET() {
-  // ── Auth guard ──
-  const session = await requireApiAuth();
-  if (session instanceof Response) return session;
-
-    try {
-        const documents = await getDocuments();
-        return NextResponse.json({ documents });
-    } catch (error) {
-        systemLogger.error("[DOCUMENTS_GET]", error);
-        return new NextResponse("Internal Error", { status: 500 });
-    }
+import {NextResponse} from "next/server";
+import {browserCampaignActor,campaignError} from "@/lib/campaign-policy";
+import {listDocuments} from "@/lib/document-policy";
+export async function GET(req:Request){
+    try{return NextResponse.json({documents:await listDocuments(await browserCampaignActor(req,false))},{headers:{"Cache-Control":"private, no-store"}});}
+    catch(e){return campaignError(e);}
 }

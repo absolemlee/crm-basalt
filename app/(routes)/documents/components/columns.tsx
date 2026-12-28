@@ -79,7 +79,7 @@ export const columns: ColumnDef<Task>[] = [
     ),
     cell: ({ row }) => {
       const url = (row.original as any)?.document_file_url as string | undefined;
-      if (!url || !/^https?:\/\//i.test(url)) return null;
+      if (!url || !(/^https?:\/\//i.test(url)||url.startsWith("/api/media/uoc-private/"))) return null;
       return <BlobLink href={url} />;
     },
     enableSorting: false,

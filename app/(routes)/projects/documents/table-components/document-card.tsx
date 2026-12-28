@@ -48,7 +48,7 @@ export function DocumentCard({ row }: DocumentCardProps) {
                         <span className="italic">Unassigned Project</span>
                     </div>
                 )}
-                {doc.document_file_url && /^https?:\/\//i.test(doc.document_file_url) && (
+                {doc.document_file_url && (/^https?:\/\//i.test(doc.document_file_url)||doc.document_file_url.startsWith("/api/media/uoc-private/")) && (
                     <div className="flex items-center gap-2">
                         <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
                         <BlobLink href={doc.document_file_url} />

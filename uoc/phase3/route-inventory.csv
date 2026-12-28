@@ -163,9 +163,9 @@ app/api/docs/[id]/route.ts,GET PATCH DELETE,true,false,false,true,true,unreviewe
 app/api/docs/categories/route.ts,GET,true,false,false,true,false,unreviewed
 app/api/docs/route.ts,POST,true,false,false,true,false,unreviewed
 app/api/documents/[documentId]/route.ts,DELETE,true,true,false,true,true,candidate-31-private-storage
-app/api/documents/ingest/route.ts,POST,true,false,true,false,false,unreviewed
-app/api/documents/route.ts,GET,true,false,false,false,false,unreviewed
-app/api/documents/search/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/documents/ingest/route.ts,POST,true,false,true,false,false,candidate-32-project-document
+app/api/documents/route.ts,GET,true,false,false,false,false,candidate-32-project-document
+app/api/documents/search/route.ts,POST,true,false,true,false,false,candidate-32-project-document
 app/api/documents/upload/route.ts,POST,true,false,true,true,false,candidate-31-private-storage
 app/api/email/attachments/save/route.ts,POST,true,false,true,true,false,unreviewed
 app/api/email/fetch-full/route.ts,GET,true,false,false,false,false,unreviewed
@@ -267,7 +267,7 @@ app/api/projects/[projectId]/brand/route.ts,PATCH GET,true,true,false,true,true,
 app/api/projects/[projectId]/button-sets/[setId]/duplicate/route.ts,POST,true,false,false,true,true,unreviewed
 app/api/projects/[projectId]/button-sets/[setId]/route.ts,PATCH,true,false,false,true,true,unreviewed
 app/api/projects/[projectId]/button-sets/route.ts,GET POST,true,false,false,true,true,unreviewed
-app/api/projects/[projectId]/documents/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/projects/[projectId]/documents/route.ts,GET POST,true,false,false,true,true,candidate-32-project-document
 app/api/projects/[projectId]/members/[memberId]/route.ts,DELETE,true,false,false,true,true,unreviewed
 app/api/projects/[projectId]/members/route.ts,GET POST,true,false,true,true,true,unreviewed
 app/api/projects/[projectId]/opportunities/[opportunityId]/link-task/route.ts,POST DELETE,true,false,false,true,true,unreviewed
@@ -275,7 +275,7 @@ app/api/projects/[projectId]/opportunities/route.ts,GET POST,true,false,true,tru
 app/api/projects/[projectId]/route.ts,DELETE,true,true,true,true,true,unreviewed
 app/api/projects/[projectId]/summary/route.ts,GET,true,true,false,true,true,unreviewed
 app/api/projects/[projectId]/unwatch/route.ts,POST,true,true,false,true,true,unreviewed
-app/api/projects/[projectId]/upload-document/route.ts,POST,true,false,false,true,false,candidate-31-private-storage
+app/api/projects/[projectId]/upload-document/route.ts,POST,true,false,false,true,false,candidate-32-project-document
 app/api/projects/[projectId]/watch/route.ts,POST,true,true,false,true,true,unreviewed
 app/api/projects/my-assignments/route.ts,GET,true,false,false,true,false,unreviewed
 app/api/projects/route.ts,GET POST PUT,true,true,true,true,true,unreviewed

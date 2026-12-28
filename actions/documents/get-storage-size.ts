@@ -1,10 +1,9 @@
-import { prismadb } from "@/lib/prisma";
-
-export const getStorageSize = async () => {
-  const agg = await prismadb.documents.aggregate({
-    _sum: { size: true },
-  });
-  const storageSizeBytes = Number(agg._sum.size ?? 0);
-  const storageSizeMB = storageSizeBytes / 1_000_000;
-  return Math.round(storageSizeMB * 100) / 100;
-};
+import {prismadb} from "@/lib/prisma";
+import {mailboxBrowserActor} from "@/lib/mailbox-connection";
+import {ownerDocScope} from "@/lib/project-document-policy";
+export async function getStorageSize(){
+    try{const a=await mailboxBrowserActor();if(!a)return 0;
+        const agg=await prismadb.documents.aggregate({where:ownerDocScope(a),_sum:{size:true}});
+        return Math.round(Number(agg._sum.size??0)/10000)/100;
+    }catch{return 0;}
+}

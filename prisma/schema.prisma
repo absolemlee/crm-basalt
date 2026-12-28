@@ -5343,3 +5343,28 @@ model UocStorageDay {
   bytes  Int
   @@unique([teamId, day])
 }
+
+model UocProjectDocumentLink {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  teamId      String   @db.ObjectId
+  projectId   String   @db.ObjectId
+  documentId  String   @db.ObjectId
+  assetId     String   @db.ObjectId
+  sectionId   String   @db.ObjectId
+  taskId      String   @db.ObjectId
+  createdBy   String   @db.ObjectId
+  createdAt   DateTime @default(now())
+  @@unique([projectId, documentId])
+  @@index([teamId, documentId])
+}
+model UocDocumentTextIndex {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  teamId      String   @db.ObjectId
+  documentId  String   @unique @db.ObjectId
+  assetId     String   @db.ObjectId
+  digest      String
+  text        String
+  indexedBy   String   @db.ObjectId
+  updatedAt   DateTime @updatedAt
+  @@index([teamId])
+}

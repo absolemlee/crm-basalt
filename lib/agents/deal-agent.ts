@@ -88,6 +88,7 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
           ? searchDocuments(ctx.replySnippet || "pricing features terms", {
               documentIds: ctx.documentIds,
               teamId: ctx.teamId,
+              userId: ctx.userId,
               topK: 5,
             })
           : [],

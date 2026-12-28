@@ -8,6 +8,7 @@ import {isObjectId} from "@/lib/tenant-policy";
 import {mailboxOrigin} from "@/lib/mailbox-connection";
 import type {MailboxActor} from "@/lib/mailbox-sync";
 import {checkTeamQuota} from "@/lib/quota-service";
+import {canReadLinkedFile,linkDocumentTx,projectAccess} from "@/lib/project-document-policy";
 const MAX=4*1024*1024;
 const privateHeaders={"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"};
 type Binding={endpoint:string;bucket:string;region:string;accessKeyId:string;secretAccessKey:string;dailyBytes:number;namespace:string};
@@ -93,10 +94,11 @@ async function multipart(req:Request,avatar:boolean){
     return validatedFile(files[0],avatar);
 }
 function binding(a:MailboxActor){return storageBinding(a.teamId)||problem(409,"Private tenant storage is not configured");}
-export async function storePrivateAsset(a:MailboxActor,input:Upload,purpose:"DOCUMENT"|"AVATAR",put:Put=putObject){
+export async function storePrivateAsset(a:MailboxActor,input:Upload,purpose:"DOCUMENT"|"AVATAR",put:Put=putObject,projectId?:string){
     const cfg=binding(a),key=assetKey(a.teamId,a.userId),digest=sha(input.buffer),bytes=input.buffer.length;
     if(!bytes||bytes>MAX)return problem(400,"Invalid upload size");
     await confirmActor(prismadb,a);
+    if(projectId){if(purpose!=="DOCUMENT")return problem(400,"Project document required");await projectAccess(prismadb,a,projectId,true);}
     const quota=await checkTeamQuota(a.teamId,"STORAGE",a.userId);
     if(!quota.allowed)return problem(403,"Storage quota exceeded");
     const asset=await prismadb.$transaction(async(db:DB)=>{
@@ -117,13 +119,14 @@ export async function storePrivateAsset(a:MailboxActor,input:Upload,purpose:"DOC
             if(binding(a).namespace!==cfg.namespace)return problem(409,"Storage binding changed");
             let document=null;
             const url=assetURL(key);
-            if(purpose==="DOCUMENT")document=await db.documents.create({data:{team_id:a.teamId,created_by_user:a.userId,createdBy:a.userId,assigned_user:a.userId,document_name:input.name,document_file_mimeType:input.mime,document_file_url:url,key,hash:digest,size:bytes,status:"ACTIVE"}});
+            if(purpose==="DOCUMENT")document=await db.documents.create({data:{team_id:a.teamId,created_by_user:a.userId,createdBy:a.userId,assigned_user:a.userId,document_name:input.name,document_file_mimeType:input.mime,document_file_url:url,key,hash:digest,size:bytes,status:"ACTIVE",tasksIDs:[]}});
             else {
                 const updated=await db.users.updateMany({where:{id:a.userId,team_id:a.teamId,session_version:a.version},data:{avatar:url}});
                 if(updated.count!==1)return problem(401,"Actor unavailable");
             }
             const claimed=await db.uocStoredAsset.updateMany({where:{id:asset.id,state:"PENDING",teamId:a.teamId,ownerId:a.userId},data:{state:"READY",documentId:document?.id}});
             if(claimed.count!==1)return problem(409,"Upload claim unavailable");
+            if(projectId&&document){const result=await linkDocumentTx(db,a,projectId,document.id);document=result.doc;}
             await db.systemActivity.create({data:{team_id:a.teamId,userId:a.userId,resource:asset.id,action:"PRIVATE_ASSET_CREATED"}});
             return{url,document};
         });
@@ -132,13 +135,14 @@ export async function storePrivateAsset(a:MailboxActor,input:Upload,purpose:"DOC
         return problem(503,"Upload outcome requires review; no file was enabled");
     }
 }
-export async function uploadPrivate(req:Request,purpose:"DOCUMENT"|"AVATAR"){
+export async function uploadPrivate(req:Request,purpose:"DOCUMENT"|"AVATAR",projectId?:string){
     try{
         const a=await browserCampaignActor(req);
         const context=new URL(req.url).searchParams.get("context");
         if(context&&context!=="document"&&context!=="avatar")return problem(409,"Specialized upload processing requires verified authorization");
+        if(projectId!==undefined)await projectAccess(prismadb,a,projectId,true);
         const input=await multipart(req,purpose==="AVATAR");
-        const result=await storePrivateAsset(a,input,purpose);
+        const result=await storePrivateAsset(a,input,purpose,putObject,projectId);
         return NextResponse.json(purpose==="AVATAR"?{success:true,avatar:result.url}:{ok:true,document:result.document},{status:purpose==="AVATAR"?200:201,headers:privateHeaders});
     }catch(e){return campaignError(e);}
 }
@@ -148,9 +152,9 @@ export async function authorizedAsset(a:MailboxActor,key:unknown){
     const asset=await prismadb.uocStoredAsset.findFirst({where:{teamId:a.teamId,objectKey:key,state:"READY"}});
     if(!asset||key.split("/")[2]!==asset.ownerId)return problem(404,"File unavailable");
     if(asset.purpose==="DOCUMENT"){
-        if(!asset.documentId||(!a.isAdmin&&asset.ownerId!==a.userId))return problem(404,"File unavailable");
-        const doc=await prismadb.documents.findFirst({where:{id:asset.documentId,team_id:a.teamId,key,status:"ACTIVE",created_by_user:asset.ownerId},select:{id:true}});
-        if(!doc)return problem(404,"File unavailable");
+        if(!asset.documentId)return problem(404,"File unavailable");
+        const doc=await prismadb.documents.findFirst({where:{id:asset.documentId,team_id:a.teamId,key,status:"ACTIVE",created_by_user:asset.ownerId}});
+        if(!doc||(!a.isAdmin&&asset.ownerId!==a.userId&&!await canReadLinkedFile(prismadb,a,doc,asset)))return problem(404,"File unavailable");
     }else if(asset.purpose==="AVATAR"){
         if(!await prismadb.users.findFirst({where:{id:asset.ownerId,team_id:a.teamId,userStatus:"ACTIVE",avatar:assetURL(key)},select:{id:true}}))return problem(404,"File unavailable");
     }else return problem(404,"File unavailable");
