@@ -5387,3 +5387,30 @@ model UocPasswordReset {
   receipt        String?
   @@index([expiresAt])
 }
+
+
+ // UOC Phase 4: independent agent identity and explicit tenant grants.
+model UocAgent {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  owner_id String @db.ObjectId
+  home_team_id String @db.ObjectId
+  kind String
+  status String @default("DISABLED")
+  revision Int @default(0)
+  createdAt DateTime @default(now()) @db.Date
+  updatedAt DateTime @updatedAt @db.Date
+  @@index([owner_id, home_team_id])
+}
+model UocAgentGrant {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  agent_id String @db.ObjectId
+  actor_id String @db.ObjectId
+  team_id String @db.ObjectId
+  capability String
+  version Int
+  resource_id String @db.ObjectId
+  expires_at DateTime @db.Date
+  revoked_at DateTime? @db.Date
+  agent_revision Int
+  @@index([agent_id, actor_id, team_id, capability, version, resource_id])
+}
