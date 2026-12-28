@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { prismadb } from "@/lib/prisma";
 import { hashOAuthValue, validLinkToken } from "./oauth-policy";
 import { readLinkedOAuthUser } from "./oauth-identity";
+import { consumeRecoveryCode } from "./mfa-recovery";
 import { allowMfaAttempt, consumeTotpCode } from "./mfa-totp";
 import { getWebAuthnAuthenticationOptions, verifyWebAuthnAuthentication } from "./mfa-utils";
 
@@ -62,9 +63,16 @@ export async function oauthPasskeyVerify(token: unknown, lookup: NamespaceLookup
 
 /** The credential callback consumes the browser-bound verified provider intent
  * AND a local factor. Never accept a client-supplied local user or subject. */
-export async function consumeOAuthStep(token: unknown, lookup: NamespaceLookup, code: unknown, receipt: unknown) {
+export async function consumeOAuthStep(token: unknown, lookup: NamespaceLookup, code: unknown, receipt: unknown, recoveryCode?: unknown) {
     const step = await readOAuthStep(token, lookup);
     if (!step) return null;
+    if (typeof recoveryCode === "string" && recoveryCode.length) {
+        const version = await consumeRecoveryCode(step.user, recoveryCode, step.intent);
+        if (!version) return null;
+        const current = await readLinkedOAuthUser(step.intent.identityKey);
+        return current && current.id === step.user.id && current.session_version === version && stepMethods(current).length
+            ? { user: current, identityKey: step.intent.identityKey, recovered: true } : null;
+    }
     let receiptPredicate = {};
     if (typeof code === "string" && code.length) {
         if (!await consumeTotpCode(step.user, code)) return null;
@@ -75,7 +83,7 @@ export async function consumeOAuthStep(token: unknown, lookup: NamespaceLookup, 
     if (removed.count !== 1) return null;
     const current = await readLinkedOAuthUser(step.intent.identityKey);
     return current && current.id === step.user.id && current.session_version === step.intent.sessionVersion &&
-        stepMethods(current).length ? { user: current, identityKey: step.intent.identityKey } : null;
+        stepMethods(current).length ? { user: current, identityKey: step.intent.identityKey, recovered: false } : null;
 }
 
 export async function cancelOAuthStep(token: unknown) {

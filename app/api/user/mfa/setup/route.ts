@@ -7,7 +7,7 @@ import { issueMfaChallenge } from "@/lib/mfa-challenge";
 export async function POST(req: Request) {
     return accountHandler(async () => {
         const user = await currentMfaUser();
-        await requireMfaReauthentication(user, await req.json());
+        await requireMfaReauthentication(user, await req.json(), true);
         const secret = generateTotpSecret();
         await issueMfaChallenge(user.id, user.session_version, "totp-register", secret, 300);
         const authUrl = getTotpAuthUrl(user.email, secret);

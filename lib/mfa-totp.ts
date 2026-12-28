@@ -3,7 +3,7 @@ import { verifyTotpTimeStep } from "@/lib/mfa-utils";
 import { isObjectId } from "@/lib/tenant-policy";
 
 /** DB-backed bounded per-account window shared by replicas; no external service or fallback. */
-export async function allowMfaAttempt(userId: string, purpose: "totp" | "management" | "oauth-passkey"): Promise<boolean> {
+export async function allowMfaAttempt(userId: string, purpose: "totp" | "management" | "oauth-passkey" | "recovery"): Promise<boolean> {
     if (!isObjectId(userId)) return false;
     const key = userId + ":" + purpose + "-attempts";
     const now = new Date();

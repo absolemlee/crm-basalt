@@ -25,6 +25,9 @@ export function MfaSettings({ user }: MfaSettingsProps) {
     const [totpCode, setTotpCode] = useState("");
     const [currentPassword, setCurrentPassword] = useState("");
     const [existingCode, setExistingCode] = useState("");
+    const [remainingCodes, setRemainingCodes] = useState(0);
+    const [shownCodes, setShownCodes] = useState<string[]>([]);
+    const [recoveryEnrollment, setRecoveryEnrollment] = useState(false);
     const [isTotpActive, setIsTotpActive] = useState(false);
     const [isWebauthnActive, setIsWebauthnActive] = useState(false);
 
@@ -37,6 +40,8 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                 const res = await axios.get("/api/user/mfa/status");
                 setIsTotpActive(res.data.totpConfigured ?? false);
                 setIsWebauthnActive(res.data.webauthnConfigured ?? false);
+                setRemainingCodes(res.data.recoveryCodeCount ?? 0);
+                setRecoveryEnrollment(res.data.recoveryEnrollmentAvailable === true);
             } catch {
                 setIsTotpActive(user.mfaMethod === "TOTP" && user.mfaEnabled);
                 setIsWebauthnActive(user.mfaMethod === "WEBAUTHN" && user.mfaEnabled);
@@ -76,15 +81,18 @@ export function MfaSettings({ user }: MfaSettingsProps) {
             toast({ title: "External account link", description: error?.response?.data?.error || error?.message || "Unable to change link.", variant: "destructive" });
         } finally { setCurrentPassword(""); setExistingCode(""); setLoading(false); }
     };
-    const fetchMfaSetup = async (type: string) => {
+    const fetchMfaSetup = async (type: string, useRecoveryGrant = false) => {
         setLoading(true);
         try {
+            if (useRecoveryGrant && !currentPassword) throw new Error("Enter your current password.");
+            const proof = useRecoveryGrant ? { currentPassword, useRecoveryGrant: true } : await reauthentication();
+            if (useRecoveryGrant) setRecoveryEnrollment(false);
             if (type === "totp") {
-                const res = await axios.post("/api/user/mfa/setup", await reauthentication());
+                const res = await axios.post("/api/user/mfa/setup", proof);
                 setMfaData(res.data);
                 setSetupStep("totp");
             } else if (type === "webauthn") {
-                const res = await axios.post("/api/user/mfa/webauthn/register-options", await reauthentication());
+                const res = await axios.post("/api/user/mfa/webauthn/register-options", proof);
                 const options = res.data;
                 const attResp = await startRegistration({ optionsJSON: options });
                 await axios.post("/api/user/mfa/webauthn/register-verify", {
@@ -107,6 +115,18 @@ export function MfaSettings({ user }: MfaSettingsProps) {
             setExistingCode("");
             setLoading(false);
         }
+    };
+
+    const changeRecoveryCodes = async (action: "generate" | "revoke") => {
+        setLoading(true);
+        try {
+            const { data } = await axios.post("/api/user/mfa/recovery", { action, ...await reauthentication() });
+            setRemainingCodes(data.codes.length);
+            if (action === "generate") setShownCodes(data.codes);
+            else await signOut({ callbackUrl: "/sign-in" });
+        } catch (error: any) {
+            toast({ title: "Recovery codes", description: error?.response?.data?.error || error?.message || "Unable to change recovery codes.", variant: "destructive" });
+        } finally { setLoading(false); setCurrentPassword(""); setExistingCode(""); }
     };
 
     const verifyTotp = async () => {
@@ -206,6 +226,12 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                     {isTotpActive && <Input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder={isWebauthnActive ? "Authenticator code (or leave blank for passkey)" : "Fresh authenticator code"} value={existingCode} onChange={e => setExistingCode(e.target.value.replace(/\D/g, ""))} disabled={loading} />}
                 </div>}
 
+                {recoveryEnrollment && setupStep === "idle" && <div className="space-y-2 border rounded p-3">
+                    <h4 className="font-semibold">Replace a lost MFA factor</h4>
+                    <p className="text-sm">Enter your current password above. Your recent recovery code grants one enrollment attempt within ten minutes. Enrolling a factor invalidates remaining recovery codes.</p>
+                    <Button type="button" variant="outline" disabled={loading || !currentPassword} onClick={() => fetchMfaSetup("totp", true)}>Recover authenticator app</Button>
+                    <Button type="button" variant="outline" disabled={loading || !currentPassword} onClick={() => fetchMfaSetup("webauthn", true)}>Enroll replacement passkey</Button>
+                </div>}
                 {setupStep === "idle" ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* TOTP Option */}
@@ -349,6 +375,18 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                         </div>
                     </div>
                 )}
+            {isMfaEnabled && setupStep === "idle" && <section className="space-y-3 border-t pt-4">
+                <h3 className="font-semibold">One-time recovery codes</h3>
+                <p className="text-sm text-muted-foreground">{remainingCodes} unused. Generating new codes invalidates the old set and signs out existing sessions. Store codes offline; each can be used once.</p>
+                {shownCodes.length ? <div className="border rounded p-3 space-y-3">
+                    <p>Save these now. They cannot be displayed again.</p>
+                    <ul className="font-mono text-sm select-all">{shownCodes.map(code => <li key={code}>{code}</li>)}</ul>
+                    <Button onClick={async () => { setShownCodes([]); await signOut({ callbackUrl: "/sign-in" }); }}>Saved codes; sign in again</Button>
+                </div> : <div className="flex gap-2">
+                    <Button type="button" variant="outline" disabled={loading} onClick={() => changeRecoveryCodes("generate")}>Generate replacement codes</Button>
+                    {remainingCodes > 0 && <Button type="button" variant="outline" disabled={loading} onClick={() => changeRecoveryCodes("revoke")}>Revoke codes</Button>}
+                </div>}
+            </section>}
             {oauthReady && <div className="space-y-3 border-t pt-4">
                 <h3 className="font-semibold">External login providers</h3>
                 <p className="text-sm text-muted-foreground">Link only after verifying your current password and existing factor. Accounts with local MFA must verify an enrolled factor after provider authentication. Privileged accounts without MFA must use local credentials to enroll first.</p>

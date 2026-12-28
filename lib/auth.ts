@@ -9,6 +9,7 @@ import TwitterProvider from "next-auth/providers/twitter";
 import { supportedLoginProviders, providerNamespace, externalIdentityKey } from "./oauth-policy";
 import { resolveOAuthUser, readLinkedOAuthUser } from "./oauth-identity";
 import { issueOAuthStep, consumeOAuthStep, stepMethods } from "./oauth-step";
+import { consumeRecoveryCode, recoveryCodeCount } from "./mfa-recovery";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { comparePassword } from "@/lib/password-utils";
 import { logActivityInternal } from "@/actions/audit";
@@ -31,6 +32,7 @@ export const authOptions: NextAuthOptions = {
         password: { label: "password", type: "password" },
         mfaCode: { label: "mfaCode", type: "text" }, // For TOTP
         mfaToken: { label: "mfaToken", type: "text" }, // For WebAuthn/Fallback
+        recoveryCode: { label: "Recovery code", type: "text" },
       },
 
       async authorize(credentials) {
@@ -83,9 +85,15 @@ export const authOptions: NextAuthOptions = {
         if (userAny.mfaEnabled) {
           const mfaCode = (credentials as any).mfaCode;
           const mfaToken = (credentials as any).mfaToken;
+          const recoveryCode = (credentials as any).recoveryCode;
 
           // 1. Check TOTP 6-digit code (accept if user has TOTP configured, regardless of primary method)
-          if (mfaCode && userAny.mfaSecret) {
+          if (recoveryCode) {
+            const version = await consumeRecoveryCode(userAny, recoveryCode);
+            if (!version) throw new Error("Invalid or expired recovery code");
+            userAny.session_version = version;
+            await logActivityInternal(userAny.id, "MFA_RECOVERY_USED", "Security", "One-time recovery code used", userAny.team_id);
+          } else if (mfaCode && userAny.mfaSecret) {
             const { consumeTotpCode } = await import("./mfa-totp");
             const isValid = await consumeTotpCode(user, mfaCode);
             if (!isValid) throw new Error("Invalid verification code");
@@ -103,12 +111,16 @@ export const authOptions: NextAuthOptions = {
             const availableMethods: string[] = [];
             if (userAny.mfaSecret) availableMethods.push("TOTP");
             if (authenticatorCount > 0) availableMethods.push("WEBAUTHN");
+            if (await recoveryCodeCount(user.id) > 0) availableMethods.push("RECOVERY");
             // Default to TOTP if available, else WEBAUTHN
             const primaryMethod = availableMethods.includes("TOTP") ? "TOTP" : availableMethods[0] || userAny.mfaMethod;
             throw new Error(`MFA_REQUIRED:${primaryMethod}:${availableMethods.join(",")}`);
           }
         }
 
+        if (!userAny.mfaEnabled && (userAny.mfaSecret || await prismadb.authenticator.count({ where: { userId: user.id } }) || await recoveryCodeCount(user.id))) {
+          throw new Error("MFA configuration requires recovery");
+        }
         // Record successful login step (SOC2 Compliance)
         await logActivityInternal(userAny.id, "LOGIN_SUCCESS", "auth", userAny.mfaEnabled ? "Step 1: Credentials" : "Full login", userAny.team_id);
 
@@ -240,11 +252,12 @@ export function requestOAuthOptions(options: NextAuthOptions, linkToken: string 
   const lookup = (provider: string) => configuredNamespace(options, provider);
   const stepProvider = CredentialsProvider({
     id: "oauth-stepup", name: "OAuth MFA",
-    credentials: { code: { label: "Authenticator code", type: "text" }, receipt: { label: "Passkey receipt", type: "text" } },
+    credentials: { code: { label: "Authenticator code", type: "text" }, receipt: { label: "Passkey receipt", type: "text" }, recoveryCode: { label: "Recovery code", type: "text" } },
     async authorize(credentials) {
-      const result = await consumeOAuthStep(stepToken, lookup, credentials?.code, credentials?.receipt);
+      const result = await consumeOAuthStep(stepToken, lookup, credentials?.code, credentials?.receipt, credentials?.recoveryCode);
       if (!result) return null;
       steppedLogin = { identityKey: result.identityKey, id: result.user.id, version: result.user.session_version };
+      if (result.recovered) await logActivityInternal(result.user.id, "MFA_RECOVERY_USED", "Security", "One-time recovery code used after OAuth", result.user.team_id);
       setStepToken("");
       return { id: result.user.id, email: result.user.email, name: result.user.name };
     },

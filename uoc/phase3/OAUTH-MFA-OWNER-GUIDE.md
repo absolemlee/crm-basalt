@@ -1,5 +1,5 @@
 # UOC identity provider and MFA setup (Phase 3 candidate)
-Status: implementation candidate; live OAuth activation is not yet certified; local OAuth MFA step-up is a validation candidate. Do not configure production or share provider secrets in chat.
+Status: implementation candidate; live OAuth activation is not yet certified; isolated local OAuth MFA step-up passed thirteen gates. Do not configure production or share provider secrets in chat.
 
 ## 1. Choose an authorized test hostname
 Use one HTTPS hostname that you control, denoted `https://TEST-HOST` below. This is a placeholder, not a confirmed domain. The application's `NEXTAUTH_URL` must match that hostname exactly; configure `JWT_SECRET` through the deployment's secret store. Never commit .env or provider secrets. Enable the sign-in UI with `NEXT_PUBLIC_ENABLE_OAUTH=true` only when an authorized test environment exists. Keep credentials login available.
@@ -27,18 +27,24 @@ Facebook is the general login. [Instagram professional-account API](https://deve
 1. Sign in using the existing verified local password; account must be active and not forced to reset. An old OAuth-only account should establish a local password through approved verified recovery, not automatic email matching.
 2. Profile > Security/MFA > External login providers. Enter current password and, if enrolled, a fresh authenticator code or use the existing passkey when prompted. Choose Link.
 3. Authenticate with the desired external provider and review the linked provider confirmation. Confirm while signed into the same local account. The intent expires after five minutes; cancel/retry if it expires. The link is unique to the provider/app/subject and does not replace local email or tenant membership.
-4. Sign in again after confirmation (prior sessions are revoked). Direct provider login is limited to linked nonprivileged accounts without local MFA. For linked MFA-enrolled accounts (including privileged accounts), the candidate redirects to an additional local TOTP/passkey prompt before issuing a session. Privileged accounts without an enrolled factor must use local credentials to bootstrap. The candidate must pass validation before rollout.
+4. Sign in again after confirmation (prior sessions are revoked). Direct provider login is limited to linked nonprivileged accounts without local MFA. For linked MFA-enrolled accounts (including privileged accounts), the candidate redirects to an additional local TOTP/passkey prompt before issuing a session. Privileged accounts without an enrolled factor must use local credentials to bootstrap. The isolated validation passed; actual provider tests are still required before rollout.
 5. Unlink requires current password plus existing MFA proof when enrolled, and revokes prior sessions. Keep local credentials to avoid lockout.
 
 ## 5. MFA enrollment and verification
-In Profile Security, enter current password. For an authenticator app, scan the server-issued QR and enter a fresh six-digit code. For a passkey, follow the browser's verification prompt on the authorized origin. Adding/removing a factor revokes sessions; sign in again and verify it works. Management requires current password and an existing factor once enrolled. Privileged accounts cannot remove their last configured factor. Recovery-code lifecycle, lost-factor recovery, encryption of existing TOTP secrets, mandatory privileged bootstrap and OAuth MFA step-up validation remain certification work; do not enable mandatory roll-out until they are verified. Do not disclose QR seeds, verification codes, passkey receipts or recovery material.
+In Profile Security, enter current password. For an authenticator app, scan the server-issued QR and enter a fresh six-digit code. For a passkey, follow the browser's verification prompt on the authorized origin. Adding/removing a factor revokes sessions; sign in again and verify it works. Management requires current password and an existing factor once enrolled. Privileged accounts cannot remove their last configured factor. Recovery-code issuance and enrollment recovery are a validation candidate. Encryption of existing TOTP secrets, mandatory privileged bootstrap, recovery without password/codes, and live provider verification remain certification work; do not enable mandatory rollout until verified. Do not disclose QR seeds, verification codes, passkey receipts or recovery material.
 
-## 6. Acceptance checklist before live activation
+## 6. Recovery code candidate
+- After enrolling an authenticator or passkey, return to Profile > Security. Enter current password and prove an existing factor; select Generate replacement codes. Save the ten one-time codes offline before signing in again. Only the first response displays codes; no email, chat, or repo storage.
+- Lost factor: sign in with password (or a linked OAuth provider) and select Recovery code. This consumes the code and revokes existing sessions. For ten minutes you may use your current local password in Profile > Security to initiate one replacement TOTP or passkey enrollment. Complete it promptly; abandoned or expired enrollment may require another unused code.
+- A recovery code cannot by itself disable MFA, issue or rotate codes, or link a new provider. Completing replacement clears all remaining old codes; sign in with the new factor and generate a new set. If you lost a passkey, enroll a new TOTP first, then use it to remove old passkeys and register a replacement. Without password and/or unused recovery codes, follow verified support recovery rather than bypassing MFA.
+- Use the dedicated Revoke codes control if offline material is exposed; existing factor proof is mandatory. Recovery flow is not live until candidate validation and authorized test deployment.
+
+## 7. Acceptance checklist before live activation
 - Isolated CI acceptance (all prior gates plus OAuth identity contract), review evidence artifacts.
 - Authorized nonproduction HTTPS environment, exact callback URLs, secret storage, provider test user/consent.
 - Real provider round-trip for each enabled provider, including Apple form_post and X no-email, only after owner authorizes external tests.
 - Explicit link+confirm, duplicate/cross-account denial, unlink, expired/cancelled/replayed intent, wrong origin, disabled/changed provider configuration, revoked session, suspended/foreign tenant.
 - Local credentials and configured MFA, passkey/TOTP replay prevention; confirm OAuth cannot bypass MFA or forced reset.
-- Provider-local MFA step-up regression, recovery and privileged enforcement before broader rollout.
+- Provider-local MFA step-up and recovery regressions, privileged enforcement and live provider verification before broader rollout.
 
 References: [NextAuth OAuth provider options](https://next-auth.js.org/configuration/providers/oauth), [NextAuth Google provider](https://next-auth.js.org/providers/google). Provider requirements and access tiers must be rechecked when registering actual apps.

@@ -5120,3 +5120,19 @@ model OAuthStepIntent {
   challengeHash  String?
   receiptHash    String?
 }
+
+// Recovery codes are high-entropy, individually consumed, never stored raw.
+model MfaRecoveryCode {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  digest    String
+  createdAt DateTime @default(now())
+  @@unique([userId, digest])
+}
+
+model MfaRecoveryGrant {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String   @unique @db.ObjectId
+  sessionVersion Int
+  expiresAt      DateTime @db.Date
+}

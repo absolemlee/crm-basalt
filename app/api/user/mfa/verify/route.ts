@@ -5,6 +5,8 @@ import { currentMfaUser } from "@/lib/mfa-management";
 import { consumeMfaChallenge } from "@/lib/mfa-challenge";
 import { verifyTotpTimeStep } from "@/lib/mfa-utils";
 import { allowMfaAttempt } from "@/lib/mfa-totp";
+import type { Prisma } from "@prisma/client";
+import { clearRecoveryState } from "@/lib/mfa-recovery";
 import { logActivityInternal } from "@/actions/audit";
 
 export async function POST(req: Request) {
@@ -15,11 +17,14 @@ export async function POST(req: Request) {
         if (typeof secret !== "string" || !/^[A-Z2-7]{32}$/.test(secret)) accountDeny(400, "Invalid enrollment");
         const step = await verifyTotpTimeStep(code, secret);
         if (step === null || !await consumeMfaChallenge(user.id, user.session_version, "totp-register", secret)) accountDeny(400, "Invalid enrollment code or expired setup");
-        const updated = await prismadb.users.updateMany({
-            where: { id: user.id, session_version: user.session_version, userStatus: "ACTIVE" },
-            data: { mfaEnabled: true, mfaMethod: "TOTP", mfaSecret: secret, mfaTotpLastStep: step, session_version: { increment: 1 } },
+        await prismadb.$transaction(async (tx: Prisma.TransactionClient) => {
+            const updated = await tx.users.updateMany({
+                where: { id: user.id, session_version: user.session_version, userStatus: "ACTIVE" },
+                data: { mfaEnabled: true, mfaMethod: "TOTP", mfaSecret: secret, mfaTotpLastStep: step, mfaBackupCodes: null, session_version: { increment: 1 } },
+            });
+            if (updated.count !== 1) accountDeny(409, "Account changed; retry");
+            await clearRecoveryState(tx, user.id);
         });
-        if (updated.count !== 1) accountDeny(409, "Account changed; retry");
         await logActivityInternal(user.id, "MFA_TOTP_ENROLLED", "Security", "Authenticator app enrolled", user.team_id || undefined);
         return NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
     });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { configuredNamespace, getDynamicAuthOptions } from "@/lib/auth";
+import { recoveryCodeCount } from "@/lib/mfa-recovery";
 import { readOAuthStep, stepMethods, STEP_COOKIE, oauthPasskeyOptions, oauthPasskeyVerify, cancelOAuthStep } from "@/lib/oauth-step";
 
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -8,7 +9,7 @@ export async function GET(req: NextRequest) {
     try {
         const opts = await getDynamicAuthOptions();
         const step = await readOAuthStep(req.cookies.get(STEP_COOKIE)?.value, p => configuredNamespace(opts, p));
-        return step ? json({ methods: stepMethods(step.user) }) : denied();
+        return step ? json({ methods: [...stepMethods(step.user), ...(await recoveryCodeCount(step.user.id) > 0 ? ["RECOVERY"] : [])] }) : denied();
     } catch { return denied(); }
 }
 export async function POST(req: NextRequest) {

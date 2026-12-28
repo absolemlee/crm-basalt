@@ -3,6 +3,7 @@ import { prismadb } from "@/lib/prisma";
 import { accountHandler, accountDeny } from "@/lib/account-access";
 import { currentMfaUser, requireMfaReauthentication } from "@/lib/mfa-management";
 import { isTenantManager } from "@/lib/tenant-policy";
+import { clearRecoveryState } from "@/lib/mfa-recovery";
 import { logActivityInternal } from "@/actions/audit";
 
 export async function POST(req: Request) {
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
             } });
             if (changed.count !== 1) accountDeny(409, "Account changed; retry");
             if (removePasskeys) await tx.authenticator.deleteMany({ where: { userId: user.id } });
+            await clearRecoveryState(tx, user.id);
         });
         await logActivityInternal(user.id, "MFA_FACTORS_CHANGED", "Security", "Removed factor: " + body.method, user.team_id || undefined);
         if (!remainingTotp && !remainingPasskeys) {

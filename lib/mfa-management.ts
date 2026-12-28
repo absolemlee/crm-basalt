@@ -5,6 +5,7 @@ import { comparePassword } from "@/lib/password-utils";
 import { accountDeny } from "@/lib/account-access";
 import { allowMfaAttempt, consumeTotpCode } from "@/lib/mfa-totp";
 import { consumeMfaChallenge } from "@/lib/mfa-challenge";
+import { consumeRecoveryEnrollmentGrant } from "./mfa-recovery";
 import { isObjectId } from "@/lib/tenant-policy";
 
 export async function currentMfaUser() {
@@ -18,11 +19,15 @@ export async function currentMfaUser() {
 
 /** A live session by itself cannot add or remove factors. Prove password and
  * one existing factor (when configured), with a one-time credential receipt. */
-export async function requireMfaReauthentication(user: any, input: any) {
+export async function requireMfaReauthentication(user: any, input: any, allowRecoveryEnrollment = false) {
     const password = input?.currentPassword;
     if (!await allowMfaAttempt(user.id, "management")) accountDeny(429, "Too many verification attempts; try again shortly");
     if (typeof password !== "string" || password.length > 128 || !user.password ||
         !await comparePassword(password.trim(), user.password)) accountDeny(403, "Current password required");
+    if (allowRecoveryEnrollment && input?.useRecoveryGrant === true) {
+        if (!await consumeRecoveryEnrollmentGrant(user)) accountDeny(403, "Recovery enrollment authorization expired or already used");
+        return;
+    }
     // Stale factor configurations are not treated as unprotected.
     if (user.mfaEnabled || user.mfaSecret || user.authenticators.length) {
         const code = input?.existingCode;

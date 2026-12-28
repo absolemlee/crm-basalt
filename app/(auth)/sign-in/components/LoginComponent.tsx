@@ -65,6 +65,7 @@ export function LoginComponent() {
   const [mfaMethod, setMfaMethod] = useState<string | null>(null);
   const [availableMfaMethods, setAvailableMfaMethods] = useState<string[]>([]);
   const [mfaCode, setMfaCode] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
   const { toast } = useToast();
   const [showPassword, setShowPassword] = useState(false);
 
@@ -203,7 +204,7 @@ export function LoginComponent() {
         title: "Authentication Failed",
         description: serverMsg || "Biometric verification failed. Please use your authenticator app code instead."
       });
-      setMfaMethod("TOTP"); // Fallback to TOTP if WebAuthn fails
+      setMfaMethod(prev => availableMfaMethods.includes("TOTP") ? "TOTP" : availableMfaMethods.includes("RECOVERY") ? "RECOVERY" : prev);
     } finally {
       setIsLoading(false);
     }
@@ -216,7 +217,7 @@ export function LoginComponent() {
         redirect: false,
         email,
         password: form.getValues().password,
-        mfaCode: mfaCode,
+        ...(mfaMethod === "RECOVERY" ? { recoveryCode } : { mfaCode }),
         callbackUrl: dashboardPath,
       });
 
@@ -228,7 +229,7 @@ export function LoginComponent() {
         });
       } else {
         toast({ description: "Login successful." });
-        router.replace(dashboardPath);
+        router.replace(mfaMethod === "RECOVERY" ? "/profile#security" : dashboardPath);
       }
     } catch (error) {
       toast({
@@ -237,6 +238,7 @@ export function LoginComponent() {
         description: "Failed to verify MFA code."
       });
     } finally {
+      setRecoveryCode("");
       setIsLoading(false);
     }
   }
@@ -373,7 +375,7 @@ export function LoginComponent() {
               <p className="text-sm text-gray-400">
                 {mfaMethod === "WEBAUTHN"
                   ? "Verify your identity using biometrics or a security key."
-                  : "Enter the 6-digit code from your authenticator app."}
+                  : mfaMethod === "RECOVERY" ? "Enter one unused recovery code." : "Enter the 6-digit code from your authenticator app."}
               </p>
             </div>
 
@@ -417,6 +419,11 @@ export function LoginComponent() {
                     Verify & Login
                   </Button>
                 </>
+              ) : mfaMethod === "RECOVERY" ? (
+                <div className="space-y-3">
+                  <Input type="password" autoComplete="off" maxLength={35} placeholder="One-time recovery code" value={recoveryCode} onChange={e => setRecoveryCode(e.target.value)} />
+                  <Button className="w-full" disabled={isLoading || recoveryCode.length < 32} onClick={handleMfaVerify}>Verify recovery code</Button>
+                </div>
               ) : (
                 <Button
                   className="w-full h-12 gap-2"
@@ -428,26 +435,12 @@ export function LoginComponent() {
                 </Button>
               )}
 
-              {/* Method switcher */}
-              {availableMfaMethods.length > 1 && (
-                <Button
-                  variant="outline"
-                  className="w-full text-xs gap-2 border-white/10 hover:bg-white/5"
-                  onClick={() => {
-                    const altMethod = mfaMethod === "TOTP" ? "WEBAUTHN" : "TOTP";
-                    setMfaMethod(altMethod);
-                    setMfaCode("");
-                    // useEffect will catch the method change and trigger logic if needed
-                  }}
-                  disabled={isLoading}
-                >
-                  {mfaMethod === "TOTP" ? (
-                    <><Fingerprint className="h-4 w-4" /> Use Passkey Instead</>
-                  ) : (
-                    <><Smartphone className="h-4 w-4" /> Use Authenticator Instead</>
-                  )}
+              {availableMfaMethods.filter(method => method !== mfaMethod).map(method => (
+                <Button key={method} variant="outline" className="w-full text-xs" disabled={isLoading}
+                    onClick={() => { setMfaMethod(method); setMfaCode(""); setRecoveryCode(""); }}>
+                    {method === "TOTP" ? "Use authenticator app" : method === "WEBAUTHN" ? "Use passkey" : "Use recovery code"}
                 </Button>
-              )}
+              ))}
 
               <Button
                 variant="ghost"
@@ -456,6 +449,7 @@ export function LoginComponent() {
                   setMfaStep("login");
                   setMfaCode("");
                   setAvailableMfaMethods([]);
+                  setRecoveryCode("");
                 }}
               >
                 Back to credentials
