@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {mailboxBrowserActor} from "@/lib/mailbox-connection";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 
@@ -51,7 +52,8 @@ const CardContent = ({ card, loading = false }: { card: any, loading?: boolean }
 const InvoicePage = async () => {
   const session = await getServerSession(authOptions);
   const invoices: any = await getInvoices();
-  const myAccountSettings: MyAccount | null = await getAccountSettings();
+  const financialManager=(await mailboxBrowserActor())?.isAdmin===true;
+  const myAccountSettings: MyAccount | null = financialManager?await getAccountSettings():null;
   const users = await getActiveUsers();
   const boards = await getBoards(session?.user.id!);
 
@@ -140,7 +142,7 @@ const InvoicePage = async () => {
             description="This data will be used as default values for your invoices. You can change them at any time. Very important is to set account email which will receive files for import to ERPs"
             width={"w-[900px]"}
           >
-            <MyAccountSettingsForm initialData={myAccountSettings} />
+            {financialManager?<MyAccountSettingsForm initialData={myAccountSettings} />:<p>Financial settings require a tenant manager.</p>}
           </RightViewModal>
         </div>
 

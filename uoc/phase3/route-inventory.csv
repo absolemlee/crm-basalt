@@ -204,14 +204,18 @@ app/api/google/status/route.ts,GET,true,false,false,true,false,mailbox-oauth-can
 app/api/images/presign/route.ts,GET,false,false,false,false,false,candidate-31-private-storage
 app/api/integration/basaltecho/register/route.ts,POST,true,true,false,true,true,unreviewed
 app/api/integration/status/route.ts,GET,true,false,false,true,false,unreviewed
-app/api/invoice/[invoiceId]/route.ts,GET DELETE,true,false,false,true,true,fourth_cycle_boundary_fixture_only
-app/api/invoice/get-invoice-from-email/route.ts,GET,false,true,false,false,false,unreviewed
-app/api/invoice/money-s3-xml/[invoiceId]/route.ts,GET,true,false,false,true,true,unreviewed
-app/api/invoice/refetch/route.ts,POST,true,false,true,true,false,unreviewed
-app/api/invoice/rossum/get-annotation/[annotationId]/route.ts,GET,true,false,false,true,true,unreviewed
-app/api/invoice/rossum/get-rossum-embedded-url/route.ts,POST,true,false,false,false,false,unreviewed
-app/api/invoice/rossum/get-rossum-token/route.ts,GET,true,false,false,false,false,unreviewed
-app/api/invoice/send-by-email/[invoiceId]/route.ts,GET,true,false,true,true,false,unreviewed
+app/api/invoice/[invoiceId]/activity/route.ts,GET,false,false,false,false,false,cycle45-invoice-candidate
+app/api/invoice/[invoiceId]/link-opportunity/route.ts,POST,false,false,false,false,false,cycle45-invoice-candidate
+app/api/invoice/[invoiceId]/route.ts,GET PATCH DELETE,true,false,false,true,true,cycle45-invoice-candidate
+app/api/invoice/get-invoice-from-email/route.ts,GET,false,true,false,false,false,cycle45-invoice-candidate
+app/api/invoice/money-s3-xml/[invoiceId]/route.ts,GET,true,false,false,true,true,cycle45-invoice-candidate
+app/api/invoice/opportunities/route.ts,GET,false,false,false,false,false,cycle45-invoice-candidate
+app/api/invoice/refetch/route.ts,POST,true,false,true,true,false,cycle45-invoice-candidate
+app/api/invoice/rossum/get-annotation/[annotationId]/route.ts,GET,true,false,false,true,true,cycle45-invoice-candidate
+app/api/invoice/rossum/get-rossum-embedded-url/route.ts,POST,true,false,false,false,false,cycle45-invoice-candidate
+app/api/invoice/rossum/get-rossum-token/route.ts,GET,true,false,false,false,false,cycle45-invoice-candidate
+app/api/invoice/route.ts,GET POST,false,false,false,false,false,cycle45-invoice-candidate
+app/api/invoice/send-by-email/[invoiceId]/route.ts,GET,true,false,true,true,false,cycle45-invoice-candidate
 app/api/lists/route.ts,GET,true,true,true,true,false,unreviewed
 app/api/media/[...key]/route.ts,GET,false,true,false,false,false,candidate-31-private-storage
 app/api/media/route.ts,POST GET PUT DELETE,true,false,false,true,true,cycle33-candidate
@@ -221,7 +225,7 @@ app/api/messages/unread/route.ts,GET,true,false,true,true,false,direct-messaging
 app/api/microsoft/auth/route.ts,GET,true,false,false,false,false,mailbox-oauth-candidate
 app/api/microsoft/callback/route.ts,GET,true,true,false,true,false,mailbox-oauth-candidate
 app/api/microsoft/sync/route.ts,GET,true,false,false,false,false,mailbox-owner-candidate
-app/api/my-account/route.ts,POST PUT,true,false,true,true,true,unreviewed
+app/api/my-account/route.ts,POST PUT,true,false,true,true,true,cycle45-invoice-candidate
 app/api/oauth/authorize/route.ts,GET,false,false,false,false,false,cycle39_candidate_delegated_oauth
 app/api/oauth/generate-code/route.ts,GET POST,true,true,false,true,false,cycle39_candidate_delegated_oauth
 app/api/oauth/leads/route.ts,GET,false,true,true,true,false,cycle39_candidate_delegated_oauth

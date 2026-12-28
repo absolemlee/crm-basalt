@@ -80,14 +80,14 @@ export function DataTableRowActions<TData>({
       router.refresh();
       toast({
         title: "Success",
-        description: "Document has been deleted",
+        description: "Invoice archived; records retained",
       });
     } catch (error) {
       toast({
         variant: "destructive",
         title: "Error",
         description:
-          "Something went wrong while deleting document. Please try again.",
+          "Something went wrong while archiving invoice. Please try again.",
       });
     } finally {
       setLoading(false);
@@ -172,6 +172,8 @@ export function DataTableRowActions<TData>({
         isOpen={open}
         onClose={() => setOpen(false)}
         onConfirm={onDelete}
+        title="Archive invoice?"
+        description="The financial record and associated data will be retained."
         loading={loading}
       />
       <LoadingModal
@@ -291,7 +293,7 @@ export function DataTableRowActions<TData>({
 
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setOpen(true)} className="text-red-600">
-            Delete
+            Archive
             <DropdownMenuShortcut>⌘⌫</DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuContent>

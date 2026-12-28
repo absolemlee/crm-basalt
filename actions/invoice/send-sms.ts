@@ -1,14 +1,5 @@
 "use server";
-import {mailboxBrowserActor} from "@/lib/mailbox-connection";
+import {serverTask} from "@/lib/project-task-boundary";
+import {accessInvoice} from "@/lib/invoice-boundary";
 import {prismadb} from "@/lib/prisma";
-import {isObjectId} from "@/lib/tenant-policy";
-export async function sendInvoiceSMS(invoiceId:string,phone:string):Promise<{error?:string;success?:boolean;message?:string}>{
-    try{
-        const actor=await mailboxBrowserActor();
-        if(!actor||!actor.isAdmin)return {error:"Unauthorized"};
-        if(!isObjectId(invoiceId))return {error:"Invalid invoice"};
-        const invoice=await prismadb.invoices.findFirst({where:{id:invoiceId,team_id:actor.teamId},select:{id:true}});
-        if(!invoice)return {error:"Invoice unavailable"};
-        return {error:"Verified transactional SMS transport and recipient consent required; no SMS sent"};
-    }catch{return {error:"Invoice notification unavailable"};}
-}
+export async function sendInvoiceSMS(id:string,_phone:string){return serverTask<{success?:boolean;message?:string;error?:string}>({error:"Invoice unavailable"},async a=>{await accessInvoice(prismadb,a,id);return {error:"Verified transactional SMS transport and recipient consent required; no SMS sent"};});}

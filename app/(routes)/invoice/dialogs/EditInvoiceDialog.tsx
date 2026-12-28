@@ -103,8 +103,8 @@ export function EditInvoiceDialog({ open, onOpenChange, invoice }: Props) {
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="UNPAID">Unpaid</SelectItem>
-                                    <SelectItem value="PENDING">Pending</SelectItem>
-                                    <SelectItem value="PAID">Paid</SelectItem>
+                                    <SelectItem value="PENDING" disabled>Pending (verified settlement)</SelectItem>
+                                    <SelectItem value="PAID" disabled>Paid (verified settlement)</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
