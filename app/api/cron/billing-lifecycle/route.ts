@@ -1,3 +1,4 @@
+import { requireCronAuth } from "@/lib/api-auth-guard";
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
 import { systemLogger } from "@/lib/logger";
@@ -12,13 +13,9 @@ import { stripe } from "@/lib/stripe";
  * - 30 days since payment_failed_at: Hard Disable -> Downgrade to STARTER mode
  */
 export async function GET(req: Request) {
+    const authorized = requireCronAuth(req);
+    if (authorized instanceof Response) return authorized;
     try {
-        const authHeader = req.headers.get("authorization");
-        if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-            // Uncomment in production:
-            // return new NextResponse("Unauthorized", { status: 401 });
-        }
-
         systemLogger.info("[CRON_BILLING] Starting sweep for expired subscriptions...");
 
         const now = new Date();

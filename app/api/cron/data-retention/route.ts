@@ -1,64 +1,27 @@
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
+import { requireCronAuth } from "@/lib/api-auth-guard";
+import { systemLogger } from "@/lib/logger";
 
-// This cron job should be called securely, perhaps via Vercel Cron or validated request
+// Only the explicitly enumerated, ephemeral authorization-code cleanup is allowed.
+// Dynamic model names and unrestricted deletes can erase evidence and tenant records.
+// A retained policy requires an approved retention-specific workflow, including holds.
 export async function GET(req: Request) {
+    const authorized = requireCronAuth(req);
+    if (authorized instanceof Response) return authorized;
     try {
-        // Find all active retention policies
-        const policies = await (prismadb as any).dataRetentionPolicy.findMany({
-            where: { enabled: true }
+        const pendingPolicies = await prismadb.dataRetentionPolicy.count({ where: { enabled: true } });
+        const deletedOAuth = await prismadb.oauth_Authorization_Codes.deleteMany({
+            where: { OR: [{ expiresAt: { lt: new Date() } }, { used: true }] }
         });
-
-        const results = [];
-
-        for (const policy of policies) {
-            const { model_name, retention_days, action } = policy;
-            
-            // Calculate cutoff date
-            const cutoffDate = new Date();
-            cutoffDate.setDate(cutoffDate.getDate() - retention_days);
-
-            // Execute action based on policy
-            if (action === "DELETE") {
-                // Dynamically delete from the appropriate model based on timestamp
-                // Most models use createdAt, but if we need a mapping, we can add it here
-                try {
-                    const result = await (prismadb as any)[model_name].deleteMany({
-                        where: {
-                            createdAt: {
-                                lt: cutoffDate
-                            }
-                        }
-                    });
-                    results.push({ model_name, deleted: result.count, status: "success" });
-                } catch (err: any) {
-                    console.error(`Failed to execute retention policy on ${model_name}`, err);
-                    results.push({ model_name, error: err.message, status: "failed" });
-                }
-            } else if (action === "ANONYMIZE") {
-                // Future implementation if ANONYMIZE is used instead of DELETE
-                results.push({ model_name, status: "anonymize pending implementation" });
-            }
-        }
-
-        // SOC2 CC6.5: Specifically clear old unverified OTPs and Auth tokens
-        const oldTokenCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000); // 24 hours
-        
-        // 1. Clear OAuth Authorization Codes
-        const deletedOAuth = await (prismadb as any).oauth_Authorization_Codes.deleteMany({
-            where: {
-                OR: [
-                    { expiresAt: { lt: new Date() } },
-                    { used: true }
-                ]
-            }
-        });
-        results.push({ model_name: "oauth_Authorization_Codes", deleted: deletedOAuth.count, status: "success" });
-        
-        return NextResponse.json({ message: "Data Retention Job Finished", policies_applied: policies.length, results }, { status: 200 });
-
-    } catch (error: any) {
-        console.error("Data Retention Error:", error);
+        return NextResponse.json({
+            message: pendingPolicies ? "Dynamic retention policies require review" : "Authorization code cleanup completed",
+            policies_applied: 0,
+            policies_pending_review: pendingPolicies,
+            deletedAuthorizationCodes: deletedOAuth.count,
+        }, { status: pendingPolicies ? 409 : 200 });
+    } catch (error) {
+        systemLogger.error("[DATA_RETENTION]", error);
         return new NextResponse("Internal Server Error", { status: 500 });
     }
 }

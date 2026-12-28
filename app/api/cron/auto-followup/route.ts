@@ -1,3 +1,4 @@
+import { requireCronAuth } from "@/lib/api-auth-guard";
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
 import { systemLogger } from "@/lib/logger";
@@ -17,13 +18,6 @@ import { systemLogger } from "@/lib/logger";
  */
 export async function GET(req: Request) {
   try {
-    // Simple auth via cron secret
-    const { searchParams } = new URL(req.url);
-    const cronSecret = searchParams.get("secret");
-    if (cronSecret !== process.env.CRON_SECRET && process.env.NODE_ENV !== "development") {
-      return new NextResponse("Unauthorized", { status: 401 });
-    }
-
     const now = new Date();
     let processed = 0;
     let errors = 0;
@@ -71,7 +65,9 @@ export async function GET(req: Request) {
       });
 
       for (const item of eligibleItems) {
-        try {
+        const authorized = requireCronAuth(req);
+    if (authorized instanceof Response) return authorized;
+    try {
           if (!item.lead) continue;
 
           // Check if lead is still eligible (not unsubscribed, not replied, not opted out)

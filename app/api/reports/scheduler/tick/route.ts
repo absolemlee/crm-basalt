@@ -1,3 +1,4 @@
+import { requireCronAuth } from "@/lib/api-auth-guard";
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
 import { deliverScheduledReports } from "@/lib/reports/report-delivery";
@@ -9,13 +10,9 @@ import { systemLogger } from "@/lib/logger";
  * Call every minute (or every 5 minutes for lower volume).
  */
 export async function POST(req: Request) {
+    const authorized = requireCronAuth(req);
+    if (authorized instanceof Response) return authorized;
     try {
-        const authHeader = req.headers.get("authorization");
-        const cronSecret = process.env.CRON_SECRET;
-        if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-            return new NextResponse("Unauthorized", { status: 401 });
-        }
-
         const result = await deliverScheduledReports();
 
         return NextResponse.json({

@@ -142,10 +142,10 @@ app/api/crm/tasks/addCommentToTask/[taskId]/route.ts,POST,true,true,false,true,t
 app/api/crm/tasks/route.ts,DELETE,true,true,true,true,true,unreviewed
 app/api/crm/verify-optin/route.ts,GET,false,false,false,true,true,unreviewed
 app/api/crm/workflows/share-diagram/route.ts,POST,true,true,false,false,false,unreviewed
-app/api/cron/auto-followup/route.ts,GET,false,true,true,true,true,unreviewed
-app/api/cron/billing-lifecycle/route.ts,GET,false,true,true,true,true,unreviewed
-app/api/cron/cache-reset/route.ts,POST GET,false,true,false,false,false,unreviewed
-app/api/cron/data-retention/route.ts,GET,false,false,false,true,false,unreviewed
+app/api/cron/auto-followup/route.ts,GET,false,true,true,true,true,service-boundary-candidate
+app/api/cron/billing-lifecycle/route.ts,GET,false,true,true,true,true,service-boundary-candidate
+app/api/cron/cache-reset/route.ts,POST GET,false,true,false,false,false,service-boundary-candidate
+app/api/cron/data-retention/route.ts,GET,false,false,false,true,false,service-boundary-candidate
 app/api/cron/email-sync/route.ts,GET,false,true,false,true,false,unreviewed
 app/api/cron/jobs/route.ts,GET POST PATCH,true,false,true,true,true,unreviewed
 app/api/cron/process-outreach/route.ts,GET,false,true,true,true,true,unreviewed
@@ -176,7 +176,7 @@ app/api/email/track/click/route.ts,GET,false,false,false,true,true,unreviewed
 app/api/email/track/open/route.ts,GET,false,false,false,true,true,unreviewed
 app/api/enrich/email/route.ts,POST,true,true,false,true,true,unreviewed
 app/api/feedback/route.ts,POST,true,true,true,true,true,unreviewed
-app/api/fix-nav/route.ts,GET,false,false,false,true,false,unreviewed
+app/api/fix-nav/route.ts,GET,false,false,false,true,false,service-boundary-candidate
 app/api/footer/route.ts,GET PUT,true,false,false,true,true,unreviewed
 app/api/forms/[formId]/analytics/route.ts,GET,true,false,false,true,true,unreviewed
 app/api/forms/[formId]/export/route.ts,POST,true,false,false,true,false,unreviewed
@@ -297,7 +297,7 @@ app/api/projects/with-logos/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/reports/analytics/clv/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/reports/analytics/cohort/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/reports/scheduled/route.ts,POST GET,true,false,false,true,true,unreviewed
-app/api/reports/scheduler/tick/route.ts,POST,false,true,false,true,false,unreviewed
+app/api/reports/scheduler/tick/route.ts,POST,false,true,false,true,false,service-boundary-candidate
 app/api/resend/webhook/route.ts,POST,false,true,false,true,false,unreviewed
 app/api/roles/[id]/route.ts,PUT DELETE,true,false,true,true,true,unreviewed
 app/api/roles/route.ts,POST GET,true,false,true,true,false,unreviewed
@@ -313,7 +313,7 @@ app/api/schema/objects/route.ts,GET POST,true,false,true,true,false,unreviewed
 app/api/social/route.ts,GET PUT,true,false,false,true,true,unreviewed
 app/api/support/create/route.ts,POST,false,false,false,true,false,unreviewed
 app/api/surge-portal/[receiptId]/route.ts,,false,false,false,false,false,unreviewed
-app/api/synthesis/trigger/route.ts,POST,false,true,true,true,true,unreviewed
+app/api/synthesis/trigger/route.ts,POST,false,true,true,true,true,service-boundary-candidate
 app/api/system/add-messages-module/route.ts,POST GET,true,false,false,true,false,unreviewed
 app/api/team/members/route.ts,GET,true,false,true,true,false,unreviewed
 app/api/teams/[teamId]/ai-config/data/route.ts,GET,true,false,true,true,true,unreviewed
@@ -332,7 +332,7 @@ app/api/teams/[teamId]/portals/route.ts,GET POST,true,false,true,true,true,unrev
 app/api/teams/[teamId]/roles/[roleId]/route.ts,PATCH DELETE,true,false,true,true,true,unreviewed
 app/api/teams/[teamId]/roles/route.ts,GET POST,true,false,true,true,true,unreviewed
 app/api/teams/[teamId]/roles/system/[roleKey]/route.ts,PATCH,true,false,true,true,true,unreviewed
-app/api/teams/[teamId]/route.ts,DELETE,false,false,true,true,true,unreviewed
+app/api/teams/[teamId]/route.ts,DELETE,false,false,true,true,true,service-boundary-candidate
 app/api/teams/[teamId]/sms-config/route.ts,GET POST,true,false,true,true,true,unreviewed
 app/api/teams/my-team/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/temp/route.ts,GET,true,true,false,true,false,unreviewed
@@ -413,5 +413,5 @@ app/api/webhooks/stripe/route.ts,POST,false,true,true,true,true,unreviewed
 app/api/webhooks/surge/route.ts,,false,false,false,false,false,unreviewed
 app/api/workflows/[id]/executions/route.ts,GET,true,false,false,true,false,unreviewed
 app/api/workflows/[id]/webhook-token/route.ts,POST DELETE,true,true,false,true,true,unreviewed
-app/api/workflows/scheduler/tick/route.ts,POST,false,true,false,true,false,unreviewed
+app/api/workflows/scheduler/tick/route.ts,POST,false,true,false,true,false,service-boundary-candidate
 app/api/workflows/webhook/[token]/route.ts,POST GET,false,true,false,true,false,unreviewed

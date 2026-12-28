@@ -1,3 +1,4 @@
+import { requireCronAuth } from "@/lib/api-auth-guard";
 import { NextResponse } from "next/server";
 import { invalidateCacheVersion } from "@/lib/cache-version";
 import { systemLogger } from "@/lib/logger";
@@ -11,19 +12,9 @@ import { systemLogger } from "@/lib/logger";
  * Vercel Cron schedule: "0 8 * * *" (8:00 UTC = 00:00 PST)
  */
 export async function POST(req: Request) {
+    const authorized = requireCronAuth(req);
+    if (authorized instanceof Response) return authorized;
     try {
-        // Verify authorization - Vercel sends this header for cron jobs
-        const authHeader = req.headers.get("Authorization");
-        const cronSecret = process.env.CRON_SECRET;
-
-        // Also accept Vercel's internal cron authorization
-        const isVercelCron = req.headers.get("x-vercel-cron") === "true";
-
-        if (!isVercelCron && cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-            systemLogger.error("[CRON] Unauthorized cache reset attempt");
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
         const newVersion = invalidateCacheVersion();
 
         systemLogger.error(`[CRON] Cache reset triggered at ${new Date().toISOString()}`);

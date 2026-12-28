@@ -1,3 +1,4 @@
+import { requireCronAuth } from "@/lib/api-auth-guard";
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
 import { resumeWorkflowExecution } from "@/lib/workflow/engine";
@@ -15,14 +16,9 @@ import { systemLogger } from "@/lib/logger";
  * Or use Vercel Cron, AWS EventBridge, or any cron scheduler.
  */
 export async function POST(req: Request) {
+    const authorized = requireCronAuth(req);
+    if (authorized instanceof Response) return authorized;
     try {
-        // Simple auth check for cron
-        const authHeader = req.headers.get("authorization");
-        const cronSecret = process.env.CRON_SECRET;
-        if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-            return new NextResponse("Unauthorized", { status: 401 });
-        }
-
         // Find all paused executions whose delay has elapsed
         const readyExecutions = await prismadb.crm_Workflow_Execution.findMany({
             where: {
