@@ -24,6 +24,7 @@ declare module "next-auth" {
       team_id?: string | null;
       team_role?: string | null;
       mustChangePassword: boolean;
+      session_version?: number;
     };
   }
 }

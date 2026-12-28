@@ -219,7 +219,7 @@ export function LoginComponent() {
     setIsLoading(true);
     try {
       // 1. Get auth options from backend
-      const res = await axios.post("/api/auth/mfa/webauthn/auth-options", { email });
+      const res = await axios.post("/api/auth/mfa/webauthn/auth-options", { email, password: form.getValues().password });
       const options = res.data;
 
       // 2. Trigger browser biometric prompt
@@ -229,7 +229,7 @@ export function LoginComponent() {
       // 3. Verify with backend
       const verifyRes = await axios.post("/api/auth/mfa/webauthn/auth-verify", {
         body: asseResp,
-        currentOptions: options,
+        challenge: options.challenge,
         email
       });
 

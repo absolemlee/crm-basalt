@@ -122,15 +122,8 @@ export const authOptions: NextAuthOptions = {
           }
           // 2. Check Fallback / WebAuthn Token
           else if (mfaToken) {
-            const { jwtVerify } = await import("jose");
-            try {
-              if (!process.env.JWT_SECRET) throw new Error("Server misconfigured");
-              const secret = new TextEncoder().encode(process.env.JWT_SECRET);
-              const { payload } = await jwtVerify(mfaToken, secret);
-              if (payload.sub !== user.id || !payload.mfaVerified) {
-                throw new Error("Invalid MFA token");
-              }
-            } catch (e) {
+            const { consumeMfaChallenge } = await import("./mfa-challenge");
+            if (!(await consumeMfaChallenge(user.id, user.session_version, "webauthn-receipt", mfaToken))) {
               throw new Error("MFA verification expired. Please try again.");
             }
           }
@@ -212,7 +205,7 @@ export const authOptions: NextAuthOptions = {
           id: true, email: true, userStatus: true, session_version: true, mfaEnabled: true, mustChangePassword: true,
         } });
         if (!local || local.userStatus !== "ACTIVE" ||
-          (account?.provider === "credentials" ? user.id !== local.id : !oauthMaySignIn(local)) ||
+          (account?.provider === "credentials" ? (user.id !== local.id || user.session_version !== local.session_version) : !oauthMaySignIn(local)) ||
           !Number.isSafeInteger(local.session_version) || local.session_version < 1) throw new Error("Session identity invalid");
         token.id = local.id;
         token.email = local.email;
@@ -234,6 +227,7 @@ export const authOptions: NextAuthOptions = {
       if (!currentSessionMatches(token, user)) throw new Error("Session invalid");
 
       session.user.id = user.id;
+      session.user.session_version = user.session_version;
       session.user.name = user.name;
       session.user.email = user.email;
       session.user.avatar = user.avatar;

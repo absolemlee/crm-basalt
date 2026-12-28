@@ -1,23 +1,23 @@
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
 import { getWebAuthnAuthenticationOptions } from "@/lib/mfa-utils";
+import { issueMfaChallenge } from "@/lib/mfa-challenge";
+import { canonicalEmail } from "@/lib/session-policy";
+import { comparePassword } from "@/lib/password-utils";
 
 export async function POST(req: Request) {
-    const { email } = await req.json();
-
-    if (!email) {
-        return NextResponse.json({ error: "Email required" }, { status: 400 });
+    try {
+        const { email, password } = await req.json();
+        const normalized = canonicalEmail(email);
+        const denied = () => NextResponse.json({ error: "MFA authentication unavailable" }, { status: 400 });
+        if (!normalized || typeof password !== "string" || !password.trim() || password.length > 1024) return denied();
+        const user = await prismadb.users.findUnique({ where: { email: normalized }, include: { authenticators: true } });
+        if (!user || user.userStatus !== "ACTIVE" || !user.mfaEnabled || !user.password ||
+            !user.authenticators.length || !(await comparePassword(password.trim(), user.password))) return denied();
+        const options = await getWebAuthnAuthenticationOptions(user.id);
+        await issueMfaChallenge(user.id, user.session_version, "webauthn-auth", options.challenge);
+        return NextResponse.json(options, { headers: { "Cache-Control": "no-store" } });
+    } catch {
+        return NextResponse.json({ error: "MFA authentication unavailable" }, { status: 400 });
     }
-
-    const user = await prismadb.users.findUnique({
-        where: { email: email.toLowerCase() },
-    });
-
-    if (!user || !user.mfaEnabled) {
-        return NextResponse.json({ error: "MFA not enabled for this user" }, { status: 400 });
-    }
-
-    const options = await getWebAuthnAuthenticationOptions(user.id);
-
-    return NextResponse.json(options);
 }

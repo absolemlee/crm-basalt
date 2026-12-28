@@ -93,7 +93,7 @@ export const getWebAuthnRegistrationOptions = async (userId: string, email: stri
         })),
         authenticatorSelection: {
             residentKey: 'preferred',
-            userVerification: 'preferred',
+            userVerification: 'required',
             // No authenticatorAttachment — allow both platform (biometrics) and cross-platform (USB keys)
         },
     });
@@ -106,7 +106,7 @@ export const verifyWebAuthnRegistration = async (body: any, currentOptions: any)
             expectedChallenge: currentOptions.challenge,
             expectedOrigin: origin,
             expectedRPID: rpID,
-            requireUserVerification: false,
+            requireUserVerification: true,
         });
 
         // v13: registrationInfo.credential is a WebAuthnCredential { id, publicKey, counter }
@@ -145,7 +145,7 @@ export const getWebAuthnAuthenticationOptions = async (userId: string) => {
             id: auth.credentialID,
             transports: auth.transports as any,
         })),
-        userVerification: 'preferred',
+        userVerification: 'required',
     });
 };
 
@@ -163,7 +163,7 @@ export const verifyWebAuthnAuthentication = async (body: any, currentOptions: an
                 counter: auth.counter,
                 transports: auth.transports,
             },
-            requireUserVerification: false,
+            requireUserVerification: true,
         });
 
         return verification;

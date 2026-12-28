@@ -55,7 +55,7 @@ export function MfaSettings({ user }: MfaSettingsProps) {
                 const attResp = await startRegistration({ optionsJSON: options });
                 await axios.post("/api/user/mfa/webauthn/register-verify", {
                     body: attResp,
-                    currentOptions: options
+                    challenge: options.challenge
                 });
                 toast({ title: "Success", description: "Passkey registered successfully." });
                 setIsWebauthnActive(true);

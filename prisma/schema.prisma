@@ -5072,3 +5072,13 @@ model crm_Transform_Jobs {
   updatedAt       DateTime @updatedAt @db.Date
 }
 
+
+// Additive Phase 3 candidate: one replaceable, time-limited challenge per user/purpose.
+// No live schema application is part of the isolated validation.
+model MfaChallenge {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  key            String   @unique
+  value          String
+  sessionVersion Int
+  expiresAt      DateTime @db.Date
+}
