@@ -87,10 +87,16 @@ async function processSms(db: Prisma.TransactionClient, event: Verified) {
     const m = event.message as any;
     const from = e164(m?.originationNumber), to = e164(m?.destinationNumber);
     if (!from || !to || typeof m?.messageBody !== "string" || !m.messageBody.trim() || m.messageBody.length > 4000) return false;
-    const config = await db.teamSmsConfig.findFirst({ where: { team_id: event.teamId, phone_number: to, sms_enabled: true } });
-    if (!config) return false;
+    const config = await db.teamSmsConfig.findFirst({ where: { team_id: event.teamId, phone_number: to } });
+    const stop=/^(STOP|STOPALL|UNSUBSCRIBE|CANCEL|END|QUIT)$/i.test(m.messageBody.trim());
+    if (!config || (!config.sms_enabled && !stop)) return false;
+    if(stop){
+        await db.smsPhoneSuppression.upsert({where:{teamId_phone:{teamId:event.teamId,phone:from}},create:{teamId:event.teamId,phone:from,eventKey:event.eventKey},update:{}});
+        await db.smsRecipientConsent.updateMany({where:{teamId:event.teamId,phone:from},data:{revokedAt:new Date()}});
+        await db.crm_Leads.updateMany({where:{team_id:event.teamId,phone:from},data:{opt_out:true}});
+    }
     const leads = await db.crm_Leads.findMany({ where: { team_id: event.teamId, phone: from }, select: { id: true, assigned_to: true }, take: 2 });
-    if (leads.length !== 1) return false;
+    if (leads.length !== 1) return stop;
     const lead = leads[0];
     const owner = lead.assigned_to ? await db.users.findFirst({ where: { id: lead.assigned_to, team_id: event.teamId, userStatus: "ACTIVE" }, select: { id: true } }) : null;
     await db.crm_Lead_Activities.create({ data: {

@@ -69,6 +69,11 @@ async function main(){
  assert.equal(await db.crm_Lead_Activities.count({where:{lead:other.id,type:"sms_received"}}),0);
  assert.equal((await db.crm_Leads.findUnique({where:{id:own.id}}))?.opt_out,true);
  assert.equal((await db.crm_Leads.findUnique({where:{id:other.id}}))?.opt_out,false);
+ assert.ok(await db.smsPhoneSuppression.findUnique({where:{teamId_phone:{teamId:a.id,phone}}}));
+ assert.equal(await db.smsPhoneSuppression.findUnique({where:{teamId_phone:{teamId:b.id,phone}}}),null);
+ const noLeadPhone="+17875550197";
+ const noLeadStop=await auth(envelope("sms",{originationNumber:noLeadPhone,destinationNumber:dest,messageBody:"STOP"}),"sms");
+ assert.equal((await processVerifiedSns(noLeadStop)).applied,true);assert.ok(await db.smsPhoneSuppression.findUnique({where:{teamId_phone:{teamId:a.id,phone:noLeadPhone}}}));
  const wrongDest=await auth(envelope("sms",{originationNumber:phone,destinationNumber:"+17875550199",messageBody:"fake"}),"sms");
  assert.equal((await processVerifiedSns(wrongDest)).applied,false);
  // Public HTTP routes must not follow confirmation URLs or accept unsigned notifications.

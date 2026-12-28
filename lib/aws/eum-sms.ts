@@ -95,3 +95,14 @@ export async function sendSmsEum(
 
   return { results: out };
 }
+
+// Reviewed outreach path: explicit verified ARN, promotional classification, no SDK retry on uncertain outcome.
+export async function sendVerifiedMarketingSms(arn:string,to:string,body:string):Promise<string|null>{
+  const match=arn.match(/^arn:aws:sms-voice:([a-z0-9-]+):\d{12}:phone-number\/phone-[A-Za-z0-9-]+$/);
+  if(!match||! /^\+[1-9]\d{7,14}$/.test(to))throw new Error("Verified SMS transport required");
+  const scoped=new PinpointSMSVoiceV2Client({region:match[1],maxAttempts:1});
+  try{
+    const result=await scoped.send(new SendTextMessageCommand({DestinationPhoneNumber:to,MessageBody:body,MessageType:"PROMOTIONAL",OriginationIdentity:arn}));
+    return result.MessageId||null;
+  }finally{scoped.destroy();}
+}

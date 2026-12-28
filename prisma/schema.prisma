@@ -5213,3 +5213,44 @@ model DirectEmailAttempt {
   updatedAt     DateTime @updatedAt @db.Date
   @@index([teamId, status])
 }
+
+// Explicit channel-specific consent, not derived from generic email opt-in.
+model SmsRecipientConsent {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  teamId      String   @db.ObjectId
+  leadId      String   @db.ObjectId
+  phone       String
+  evidenceRef String
+  recordedBy  String @db.ObjectId
+  grantedAt   DateTime
+  revokedAt   DateTime?
+  @@unique([teamId, leadId, phone])
+}
+model SmsPhoneSuppression {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  teamId     String   @db.ObjectId
+  phone      String
+  eventKey   String
+  createdAt  DateTime @default(now())
+  @@unique([teamId, phone])
+}
+model SmsDispatchAttempt {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  key           String   @unique
+  teamId        String   @db.ObjectId
+  userId        String   @db.ObjectId
+  leadId        String   @db.ObjectId
+  recipientHash String
+  contentHash   String
+  status        String   @default("CLAIMED")
+  messageId     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt @db.Date
+  @@index([teamId,status])
+}
+model SmsDispatchDay {
+  id      String @id @default(auto()) @map("_id") @db.ObjectId
+  key     String @unique
+  teamId  String @db.ObjectId
+  count   Int @default(0)
+}
