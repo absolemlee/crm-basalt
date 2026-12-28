@@ -49,17 +49,18 @@ const WEBHOOK_ENDPOINTS = [
         endpoint: "POST /api/voice/engage/webhook",
         icon: <Bell className="w-5 h-5 text-cyan-400" />,
         color: "border-cyan-500/30 bg-cyan-500/5",
-        security: "HMAC-SHA256 via x-basaltecho-signature header (optional)",
-        secretEnv: "BASALTECHO_WEBHOOK_SECRET",
+        security: "Required tenant-bound HMAC-SHA256 over tenant ID + newline + raw body; x-uoc-voice-tenant and x-basaltecho-signature headers",
+        secretEnv: "UOC_VOICE_WEBHOOK_KEYS",
         events: [
-            { type: "tool_call (schedule_meeting)", desc: "AI agent requested to schedule a meeting. Creates a calendar event and advances lead pipeline to Engage_Human." },
+            { type: "tool_call (schedule_meeting)", desc: "Records a meeting request for review; no calendar creation or pipeline change." },
             { type: "call_connected", desc: "Outbound or inbound call has been connected. Updates lead call_status to CONNECTED." },
-            { type: "call_ended", desc: "Call has ended. Logs duration, updates lead status, and queues follow-up intent." },
+            { type: "call_ended", desc: "Call has ended. Records duration and the correlated call status; no automatic follow-up." },
         ],
         payload: `{
   "type": "tool_call",
   "name": "schedule_meeting",
-  "leadId": "lead_64f...",
+  "leadId": "64f000000000000000000001",
+  "callId": "verified_provider_call_id",
   "args": {
     "datetime": "2026-03-01T15:00:00Z",
     "timezone": "America/Denver"
@@ -68,9 +69,9 @@ const WEBHOOK_ENDPOINTS = [
   "ts": 1740862800000
 }`,
         sideEffects: [
-            "Creates meeting via /api/outreach/meeting/[leadId]",
-            "Advances lead pipeline stage",
-            "Logs activity with idempotency (duplicate eventId detection)",
+            "Requires an active tenant and unique stored call-to-lead binding",
+            "Records meeting requests for review only",
+            "Logs activity and durable replay protection transactionally",
         ],
     },
     {
