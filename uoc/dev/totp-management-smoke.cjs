@@ -47,7 +47,8 @@ async function main(){
  const fresh=await setup(browser);await stableStep();const oldCode=await code(fresh,-30);
  const enrolled=await confirm(browser,fresh,oldCode);assert.equal(enrolled.status,200,await enrolled.clone().text());
  assert.equal((await(await browser('/api/auth/session')).json()).user,undefined);
- assert.equal((await db.users.findUnique({where:{id:user.id}})).mfaSecret,fresh);
+ const stored=(await db.users.findUnique({where:{id:user.id}})).mfaSecret;
+ assert.match(stored,/^uoc-totp-v1\.ci-current\./);assert.notEqual(stored,fresh);
  // Enrollment proof counts as used. Exercise expiry rollover without waiting a minute.
  const limited=await login(client(),user,password,await code(fresh));assert.equal(limited,undefined);
  await db.mfaChallenge.update({where:{key:user.id+':totp-attempts'},data:{expiresAt:new Date(Date.now()-1000)}});

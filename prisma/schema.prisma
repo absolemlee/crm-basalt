@@ -1337,7 +1337,7 @@ model Users {
   // MFA & NIST Compliance
   mfaEnabled      Boolean         @default(false)
   mfaMethod       MfaMethod       @default(NONE)
-  mfaSecret       String? // For TOTP
+  mfaSecret       String? // Versioned authenticated encryption; legacy seed migrates on verified use
   mfaTotpLastStep Int? // Atomic accepted TOTP step, prevents reuse
   mfaPhone        String? // For SMS
   mfaBackupCodes  String? // JSON string of hashed backup codes
@@ -5135,4 +5135,14 @@ model MfaRecoveryGrant {
   userId         String   @unique @db.ObjectId
   sessionVersion Int
   expiresAt      DateTime @db.Date
+}
+
+
+// Account-identifier credential window; key is an HMAC, never the supplied email.
+model CredentialAttempt {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  key        String   @unique
+  attempts   Int
+  expiresAt  DateTime @db.Date
+  @@index([expiresAt])
 }

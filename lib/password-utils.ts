@@ -24,5 +24,15 @@ export async function comparePassword(password: string, hashed: string): Promise
     if (ok) return true;
 
     // 2. Fallback to legacy direct Bcrypt (for users who haven't reset since the transition)
-    return await bcryptCompare(password, hashed);
+    return Buffer.byteLength(password, "utf8") <= 72 && await bcryptCompare(password, hashed);
+}
+
+
+// Public credential paths perform equivalent bcrypt work if the account is
+// absent or lacks a password. This dummy hash is not an account credential.
+const DUMMY_PASSWORD_HASH = "$2b$12$vVZz4jJErIGv0Hq.s9gXP.J2NZxDIQ3/FzTko//puXY2asF78naTm";
+export async function verifyCredentialPassword(password: string, stored: unknown): Promise<boolean> {
+    const hasPassword = typeof stored === "string" && /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(stored);
+    const valid = await comparePassword(password, hasPassword ? stored as string : DUMMY_PASSWORD_HASH);
+    return hasPassword && valid;
 }

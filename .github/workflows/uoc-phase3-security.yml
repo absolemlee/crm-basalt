@@ -43,6 +43,9 @@ jobs:
           for key in NEXTAUTH_SECRET JWT_SECRET CRON_SECRET; do
             printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
           done > uoc/dev/.env.dev
+          printf 'UOC_TOTP_ACTIVE_KEY=ci-current\n' >> uoc/dev/.env.dev
+          printf 'UOC_TOTP_KEYS={"ci-current":"%s","ci-old":"%s"}\n' "$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')" "$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')" >> uoc/dev/.env.dev
+          printf 'UOC_TOTP_ALLOW_LEGACY=true\n' >> uoc/dev/.env.dev
           cat > uoc/dev/compose.ci.yaml <<'YAML'
           services:
             app:
@@ -161,6 +164,11 @@ jobs:
         if: steps.recovery.outcome == 'success'
         continue-on-error: true
         run: docker compose exec -T app node uoc/dev/privileged-mfa-smoke.cjs
+      - name: TOTP encryption and credential throttling regression
+        id: encryption
+        if: steps.privileged.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node --import tsx uoc/dev/encryption-throttle-smoke.cjs
       - name: Security and acceptance gate
         if: always()
         env:
@@ -179,16 +187,17 @@ jobs:
           OAUTHMFA: ${{ steps.oauthmfa.outcome }}
           RECOVERY: ${{ steps.recovery.outcome }}
           PRIVILEGED: ${{ steps.privileged.outcome }}
+          ENCRYPTION: ${{ steps.encryption.outcome }}
         run: |
           node - <<'NODE'
           const fs=require('node:fs');
           fs.mkdirSync('/tmp/uoc-consolidated',{recursive:true});
           function audit(n){try{return JSON.parse(fs.readFileSync('/tmp/uoc-consolidated/'+n+'.json','utf8')).metadata.vulnerabilities||null}catch{return null}}
           const a=audit('after'), p=audit('after-production');
-          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,audit:a,productionAudit:p};
+          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,audit:a,productionAudit:p};
           fs.writeFileSync('/tmp/uoc-consolidated/acceptance.json',JSON.stringify(result,null,2));
           console.log('Acceptance:',JSON.stringify(result));
-          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged].some(x=>x!=='success'))process.exit(1);
+          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption].some(x=>x!=='success'))process.exit(1);
           NODE
       - uses: actions/upload-artifact@v4
         if: always()

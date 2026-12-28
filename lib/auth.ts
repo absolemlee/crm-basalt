@@ -12,9 +12,10 @@ import { issueOAuthStep, consumeOAuthStep, stepMethods } from "./oauth-step";
 import { privilegedSessionAllowed, privilegedBootstrapAllowed, requiresPrivilegedMfa } from "./privileged-mfa-policy";
 import { consumeRecoveryCode, recoveryCodeCount } from "./mfa-recovery";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { comparePassword } from "@/lib/password-utils";
+import { verifyCredentialPassword } from "@/lib/password-utils";
 import { logActivityInternal } from "@/actions/audit";
-import { currentSessionMatches, SESSION_MAX_AGE_SECONDS } from "@/lib/session-policy";
+import { allowCredentialAttempt } from "./credential-throttle";
+import { canonicalEmail, currentSessionMatches, SESSION_MAX_AGE_SECONDS } from "@/lib/session-policy";
 import { isObjectId } from "@/lib/tenant-policy";
 
 export const authOptions: NextAuthOptions = {
@@ -37,49 +38,14 @@ export const authOptions: NextAuthOptions = {
       },
 
       async authorize(credentials) {
-        // console.log(credentials, "credentials");
-        if (!credentials?.email || !credentials?.password) {
-          throw new Error("Email or password is missing");
-        }
-
-        // Normalize email to avoid case sensitivity issues in lookups
-        const normalizedEmail =
-          typeof credentials.email === "string"
-            ? credentials.email.trim().toLowerCase()
-            : credentials.email;
-
-        const user = await prismadb.users.findFirst({
-          where: {
-            email: normalizedEmail,
-          },
-        });
-
-        //clear white space from password
-        const trimmedPassword = credentials.password.trim();
-
-        if (!user) {
-          throw new Error("User not found. Please register first.");
-        }
-
-        // Check if user is active
-        if (user.userStatus !== "ACTIVE") {
-          throw new Error("Your account is pending approval. Please contact support.");
-        }
-
-        if (!user?.password) {
-          throw new Error(
-            "Account has no local password. Use Forgot password to recover access."
-          );
-        }
-
-        const isCorrectPassword = await comparePassword(
-          trimmedPassword,
-          user.password
-        );
-
-        if (!isCorrectPassword) {
-          throw new Error("Password is incorrect");
-        }
+        const normalizedEmail = canonicalEmail(credentials?.email);
+        const rawPassword = credentials?.password;
+        if (!normalizedEmail || typeof rawPassword !== "string" || !rawPassword.trim() || rawPassword.length > 1024)
+          throw new Error("Invalid email or password");
+        if (!await allowCredentialAttempt(normalizedEmail)) throw new Error("Unable to sign in; try again shortly");
+        const user = await prismadb.users.findFirst({ where: { email: normalizedEmail } });
+        const valid = await verifyCredentialPassword(rawPassword.trim(), user?.password);
+        if (!user || user.userStatus !== "ACTIVE" || !valid) throw new Error("Invalid email or password");
 
         // SOC2/NIST MFA Check
         const userAny = user as any;
