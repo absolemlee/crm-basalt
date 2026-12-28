@@ -115,3 +115,18 @@ export async function ensureConnectUser(opts: EnsureUserOptions): Promise<{ user
   if (!userId) throw new Error("CreateUser returned no UserId");
   return { userId };
 }
+
+// Reviewed single-call path: exact server-approved instance/flow/source, no default or user overrides.
+export async function startVerifiedVoice(b:import("@/lib/voice-dispatch").VoiceBinding,to:string,key:string,leadId:string,teamId:string):Promise<string>{
+  const c=new ConnectClient({region:b.region,maxAttempts:1});
+  try{
+    const result=await c.send(new StartOutboundVoiceContactCommand({InstanceId:b.instanceId,ContactFlowId:b.flowId,SourcePhoneNumber:b.sourcePhone,DestinationPhoneNumber:to,ClientToken:key,Attributes:{leadId,teamId,dispatchKey:key}}));
+    if(!result.ContactId)throw Error("Call receipt unavailable");
+    return result.ContactId;
+  }finally{c.destroy();}
+}
+export async function stopVerifiedVoice(b:import("@/lib/voice-dispatch").VoiceBinding,contactId:string):Promise<void>{
+  const c=new ConnectClient({region:b.region,maxAttempts:1});
+  try{await c.send(new StopContactCommand({InstanceId:b.instanceId,ContactId:contactId}));}
+  finally{c.destroy();}
+}

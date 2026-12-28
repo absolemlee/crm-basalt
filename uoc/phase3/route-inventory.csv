@@ -225,9 +225,9 @@ app/api/oauth/token/route.ts,POST,false,false,false,true,true,unreviewed
 app/api/og/unfurl/route.ts,GET,true,false,false,false,false,unreviewed
 app/api/openai/completion/route.ts,POST,true,false,true,false,false,unreviewed
 app/api/openai/create-chat-completion/route.ts,POST,true,false,true,true,true,unreviewed
-app/api/outreach/call/initiate/route.ts,POST,true,false,false,true,true,candidate-26-retention-voice
+app/api/outreach/call/initiate/route.ts,POST,true,false,false,true,true,candidate-28-voice-dispatch
 app/api/outreach/call/status/[contactId]/route.ts,GET,true,false,false,true,true,candidate-26-retention-voice
-app/api/outreach/call/stop/[contactId]/route.ts,POST,true,false,false,true,true,candidate-26-retention-voice
+app/api/outreach/call/stop/[contactId]/route.ts,POST,true,false,false,true,true,candidate-28-voice-dispatch
 app/api/outreach/close/[leadId]/route.ts,POST,true,false,false,true,true,unreviewed
 app/api/outreach/drafts/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
 app/api/outreach/enhance/route.ts,POST,true,false,false,false,false,unreviewed
@@ -399,11 +399,11 @@ app/api/verify/route.ts,POST,false,false,false,false,false,unreviewed
 app/api/voice/azure/answer/route.ts,POST,true,false,false,false,false,unreviewed
 app/api/voice/azure/session/route.ts,POST,true,true,false,false,false,unreviewed
 app/api/voice/elevenlabs/agent-config/route.ts,GET PATCH,true,false,false,false,false,unreviewed
-app/api/voice/elevenlabs/call-status/route.ts,GET,true,false,true,true,true,unreviewed
-app/api/voice/elevenlabs/hangup/route.ts,POST,true,false,true,false,false,unreviewed
-app/api/voice/elevenlabs/outbound/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/voice/elevenlabs/call-status/route.ts,GET,true,false,true,true,true,candidate-28-voice-dispatch
+app/api/voice/elevenlabs/hangup/route.ts,POST,true,false,true,false,false,candidate-28-voice-dispatch
+app/api/voice/elevenlabs/outbound/route.ts,POST,true,true,true,true,true,candidate-28-voice-dispatch
 app/api/voice/elevenlabs/pre-call/route.ts,POST,false,true,false,true,true,inbound-security-candidate
-app/api/voice/engage/webhook/route.ts,POST,false,true,false,true,true,candidate-26-retention-voice
+app/api/voice/engage/webhook/route.ts,POST,false,true,false,true,true,candidate-28-voice-dispatch
 app/api/voice/realtime/events/route.ts,POST,true,false,false,false,false,unreviewed
 app/api/webhooks/gmail/route.ts,POST,false,true,false,true,true,inbound-security-candidate
 app/api/webhooks/microsoft/route.ts,POST,false,true,false,true,false,inbound-security-candidate
@@ -416,3 +416,4 @@ app/api/workflows/[id]/webhook-token/route.ts,POST DELETE,true,true,false,true,t
 app/api/workflows/scheduler/tick/route.ts,POST,false,true,false,true,false,service-boundary-candidate
 app/api/workflows/webhook/[token]/route.ts,POST GET,false,true,false,true,false,unreviewed
 app/api/outreach/sms/consent/route.ts,POST,true,false,true,true,true,candidate-27-sms-consent
+app/api/outreach/call/consent/route.ts,POST,true,false,true,true,true,candidate-28-voice-dispatch

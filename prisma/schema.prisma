@@ -5254,3 +5254,60 @@ model SmsDispatchDay {
   teamId  String @db.ObjectId
   count   Int @default(0)
 }
+
+model VoiceRecipientConsent {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  teamId      String   @db.ObjectId
+  leadId      String   @db.ObjectId
+  phone       String
+  evidenceRef String
+  recordedBy  String   @db.ObjectId
+  grantedAt   DateTime
+  revokedAt   DateTime?
+  @@unique([teamId, leadId, phone])
+}
+model VoicePhoneSuppression {
+  id         String @id @default(auto()) @map("_id") @db.ObjectId
+  teamId     String @db.ObjectId
+  phone      String
+  recordedBy String @db.ObjectId
+  createdAt  DateTime @default(now())
+  @@unique([teamId, phone])
+}
+model VoiceDispatchAttempt {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  key         String   @unique
+  teamId      String   @db.ObjectId
+  userId      String   @db.ObjectId
+  leadId      String   @db.ObjectId
+  phoneHash   String
+  bindingHash String
+  region      String
+  instanceId  String
+  contactId   String?
+  status      String   @default("CLAIMED")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt @db.Date
+  @@index([teamId, contactId])
+  @@index([instanceId, contactId])
+}
+model VoiceCallLock {
+  leadKey    String @unique
+  id         String @id @default(auto()) @map("_id") @db.ObjectId
+  key        String @unique
+  teamId     String @db.ObjectId
+  attemptKey String @unique
+}
+model VoiceDispatchDay {
+  id      String @id @default(auto()) @map("_id") @db.ObjectId
+  key     String @unique
+  teamId  String @db.ObjectId
+  count   Int @default(0)
+}
+
+model VoiceProviderReceipt {
+  id         String @id @default(auto()) @map("_id") @db.ObjectId
+  key        String @unique
+  teamId     String @db.ObjectId
+  attemptKey String @unique
+}

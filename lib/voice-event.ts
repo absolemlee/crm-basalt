@@ -65,6 +65,15 @@ export async function handleVoiceEvent(event:VoiceEvent){
                 const changed=await db.crm_Leads.updateMany({where:{id:lead.id,team_id:event.teamId,connect_contact_id:event.callId,call_status:lead.call_status},data:{call_status:next}});
                 if(changed.count!==1)throw new VoiceEventError(409);
             }
+            if(event.type==="call_ended"){
+                const attempts=await db.voiceDispatchAttempt.findMany({where:{teamId:event.teamId,leadId:lead.id,contactId:event.callId},take:2});
+                if(attempts.length>1)throw new VoiceEventError(409);
+                if(attempts.length===1){
+                    const attempt=attempts[0];
+                    const changed=await db.voiceDispatchAttempt.updateMany({where:{id:attempt.id,teamId:event.teamId,contactId:event.callId,status:{in:["STARTED","STOPPING","STOP_REVIEW_REQUIRED"]}},data:{status:"ENDED"}});
+                    if(changed.count===1||attempt.status==="ENDED")await db.voiceCallLock.deleteMany({where:{teamId:event.teamId,attemptKey:attempt.key}});
+                }
+            }
             await db.crm_Lead_Activities.create({data:{lead:lead.id,user:owner.userId,type:event.type==="schedule_review"?"agent_schedule_review":event.type,
                 metadata:{callId:event.callId,eventKey:event.eventKey,ts:event.ts,...(event.durationSec===undefined?{}:{durationSec:event.durationSec}),requiresReview:event.type==="schedule_review",...(event.meetingRequest?{meetingRequest:event.meetingRequest}:{})}}});
             await db.systemActivity.create({data:{team_id:event.teamId,action:"VOICE_EVENT_RECORDED",resource:lead.id,details:event.eventKey}});
