@@ -72,6 +72,7 @@ jobs:
           docker compose --profile app run --rm app node --import tsx uoc/dev/tenant-policy-smoke.ts
           docker compose --profile app run --rm app node --import tsx uoc/dev/deal-policy-smoke.ts
           docker compose --profile app run --rm app node --import tsx uoc/dev/phase4-containment-smoke.ts
+          docker compose --profile app run --rm app node --import tsx uoc/dev/phase4-agent-policy-smoke.ts
           docker compose --profile app run --rm app node --import tsx uoc/dev/session-key-policy-smoke.ts
           docker compose --profile app run --rm app node --import tsx uoc/dev/tenant-db-policy-smoke.ts
           docker compose --profile app run --rm app node --import tsx uoc/dev/account-policy-smoke.ts
