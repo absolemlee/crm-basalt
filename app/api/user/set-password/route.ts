@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { bootstrapAuthOptions } from "@/lib/auth";
 import { prismadb } from "@/lib/prisma";
 import { hash, compare } from "bcryptjs";
 import { hashPassword, comparePassword } from "@/lib/password-utils";
@@ -22,7 +22,7 @@ import { systemLogger } from "@/lib/logger";
  * - newPassword must meet basic complexity (min 8 chars).
  */
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession(bootstrapAuthOptions);
   if (!session?.user?.id) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
@@ -60,7 +60,9 @@ export async function POST(req: Request) {
     // If user already has a password, require currentPassword validation.
     // Exception: if mustChangePassword is set, the user is in the forced temp-password
     // change flow and is already authenticated — skip the current password check.
-    if (user.password && !user.mustChangePassword) {
+    const bootstrap = (session as any).uocBootstrap === true;
+    if (bootstrap && !user.mustChangePassword) return new NextResponse("Enroll MFA first", { status: 403 });
+    if (user.password && (!user.mustChangePassword || bootstrap)) {
       if (!currentPassword) {
         return new NextResponse("Current password is required.", { status: 400 });
       }
@@ -73,7 +75,7 @@ export async function POST(req: Request) {
     // Hash and set new password
     const hashed = await hashPassword(newPassword);
     await prismadb.users.update({
-      where: { id: user.id },
+      where: { id: user.id, session_version: session.user.session_version, userStatus: "ACTIVE" },
       data: {
         session_version: { increment: 1 },
         password: hashed,

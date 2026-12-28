@@ -11,7 +11,7 @@ import { logActivityInternal } from "@/actions/audit";
 
 export async function POST(req: Request) {
     return accountHandler(async () => {
-        const user = await currentMfaUser();
+        const user = await currentMfaUser(true);
         const { code, secret } = await req.json();
         if (!await allowMfaAttempt(user.id, "totp")) accountDeny(429, "Too many verification attempts; try again shortly");
         if (typeof secret !== "string" || !/^[A-Z2-7]{32}$/.test(secret)) accountDeny(400, "Invalid enrollment");

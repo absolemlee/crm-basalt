@@ -104,6 +104,12 @@ export function LoginComponent() {
     },
   });
 
+  async function routeAfterLogin(destination: string) {
+    const response = await fetch("/api/user/mfa/bootstrap", { cache: "no-store" });
+    const status = response.ok ? await response.json() : null;
+    router.replace(status?.required ? "/mfa-bootstrap" : destination);
+  }
+
   async function onSubmit(data: LoginFormValues) {
     setIsLoading(true);
     try {
@@ -148,7 +154,7 @@ export function LoginComponent() {
       }
       if (status?.ok) {
         toast({ description: "Login successful." });
-        router.replace(dashboardPath);
+        await routeAfterLogin(dashboardPath);
       }
     } catch (error: any) {
       console.log(error);
@@ -192,7 +198,7 @@ export function LoginComponent() {
 
         if (status?.ok) {
           toast({ description: "Biometric login successful." });
-          router.replace(dashboardPath);
+          await routeAfterLogin(dashboardPath);
         } else {
           throw new Error("Final authentication failed");
         }
@@ -229,7 +235,7 @@ export function LoginComponent() {
         });
       } else {
         toast({ description: "Login successful." });
-        router.replace(mfaMethod === "RECOVERY" ? "/profile#security" : dashboardPath);
+        await routeAfterLogin(mfaMethod === "RECOVERY" ? "/profile#security" : dashboardPath);
       }
     } catch (error) {
       toast({

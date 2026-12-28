@@ -1,5 +1,5 @@
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions, bootstrapAuthOptions } from "@/lib/auth";
 import { prismadb } from "@/lib/prisma";
 import { comparePassword } from "@/lib/password-utils";
 import { accountDeny } from "@/lib/account-access";
@@ -8,8 +8,8 @@ import { consumeMfaChallenge } from "@/lib/mfa-challenge";
 import { consumeRecoveryEnrollmentGrant } from "./mfa-recovery";
 import { isObjectId } from "@/lib/tenant-policy";
 
-export async function currentMfaUser() {
-    const session = await getServerSession(authOptions);
+export async function currentMfaUser(allowBootstrap = false) {
+    const session = await getServerSession(allowBootstrap ? bootstrapAuthOptions : authOptions);
     if (!isObjectId(session?.user?.id) || session?.user.mustChangePassword) accountDeny(401, "Unauthorized");
     const user = await prismadb.users.findUnique({ where: { id: session!.user.id },
         include: { authenticators: true } });

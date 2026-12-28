@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     if (!name || name.length > 100) return new NextResponse("Invalid key name", { status: 400 });
 
     const [user, team] = await Promise.all([
-      prismadb.users.findUnique({ where: { id: actor.userId }, select: { id: true, team_id: true, team_role: true, is_admin: true, is_account_admin: true, userStatus: true, mustChangePassword: true } }),
+      prismadb.users.findUnique({ where: { id: actor.userId }, select: { id: true, team_id: true, team_role: true, is_admin: true, is_account_admin: true, userStatus: true, mustChangePassword: true, session_version: true, mfaEnabled: true, mfaSecret: true, authenticators: { select: { id: true } } } }),
       prismadb.team.findUnique({ where: { id: actor.teamId }, select: { id: true, status: true, slug: true, subscription_plan: true, assigned_plan: { select: { slug: true } } } }),
     ]);
     // Keys are bound to an active issuer in the actual tenant, not a temporary

@@ -10,7 +10,7 @@ import { consumeMfaChallenge } from "@/lib/mfa-challenge";
 
 export async function POST(req: Request) {
     try {
-        const user = await currentMfaUser();
+        const user = await currentMfaUser(true);
         const { body, challenge } = await req.json();
         if (!body || !(await consumeMfaChallenge(user.id, user.session_version, "webauthn-register", challenge))) {
             return NextResponse.json({ error: "Verification failed" }, { status: 400 });

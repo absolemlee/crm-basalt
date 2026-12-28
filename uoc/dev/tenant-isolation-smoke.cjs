@@ -1,3 +1,4 @@
+const {enrolled,mfaCode}=require('./privileged-fixture.cjs');
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const { randomBytes, createHash } = require('node:crypto');
@@ -23,11 +24,11 @@ async function fixture(team, role = 'MEMBER') {
   const password = suffix() + suffix();
   const user = await db.users.create({data:{email:'uoc-phase3-' + suffix() + '@example.invalid', name:'Synthetic ' + role,
     password:await bcrypt.hash(createHash('sha256').update(password).digest('hex'),12),
-    userStatus:'ACTIVE',team_id:team.id,team_role:role,termsAccepted:true}});
+    userStatus:'ACTIVE',team_id:team.id,team_role:role,termsAccepted:true,...enrolled(role)}});
   const req = client();
   const csrf = await (await req('/api/auth/csrf')).json();
   const login = await req('/api/auth/callback/credentials',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},
-    body:new URLSearchParams({csrfToken:csrf.csrfToken,email:user.email,password,callbackUrl:base+'/sign-in',json:'true'})});
+    body:new URLSearchParams({csrfToken:csrf.csrfToken,email:user.email,password,mfaCode:await mfaCode(user),callbackUrl:base+'/sign-in',json:'true'})});
   assert.ok(login.status < 400);
   assert.equal((await (await req('/api/auth/session')).json()).user?.id,user.id);
   return { user, req };

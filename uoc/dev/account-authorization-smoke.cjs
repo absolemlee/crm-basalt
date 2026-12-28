@@ -1,3 +1,4 @@
+const {enrolled,mfaCode}=require('./privileged-fixture.cjs');
 const {PrismaClient}=require('@prisma/client');
 const bcrypt=require('bcryptjs');
 const {randomBytes,createHash}=require('node:crypto');
@@ -17,12 +18,12 @@ function client(){
   return result;
  };
 }
-async function fixture(team,role){
+async function fixture(team,role,legacyAdmin=false){
  const password=suffix()+suffix();
- const user=await db.users.create({data:{email:'uoc-key-'+suffix()+'@example.invalid',name:'Synthetic '+role,password:await bcrypt.hash(createHash('sha256').update(password).digest('hex'),12),userStatus:'ACTIVE',team_id:team.id,team_role:role,termsAccepted:true}});
+ const user=await db.users.create({data:{email:'uoc-key-'+suffix()+'@example.invalid',name:'Synthetic '+role,password:await bcrypt.hash(createHash('sha256').update(password).digest('hex'),12),userStatus:'ACTIVE',team_id:team.id,team_role:role,termsAccepted:true,...enrolled(role,legacyAdmin)}});
  const req=client();
  const csrf=await(await req('/api/auth/csrf')).json();
- const login=await req('/api/auth/callback/credentials',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrfToken:csrf.csrfToken,email:user.email,password,callbackUrl:base+'/sign-in',json:'true'})});
+ const login=await req('/api/auth/callback/credentials',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrfToken:csrf.csrfToken,email:user.email,password,mfaCode:await mfaCode(user),callbackUrl:base+'/sign-in',json:'true'})});
  assert.ok(login.status<400);
  assert.equal((await(await req('/api/auth/session')).json()).user?.id,user.id);
  return{user,req,password};
@@ -38,9 +39,8 @@ async function main(){
  const department=await db.team.create({data:{name:'Synthetic department',slug:'user-dept-'+suffix(),team_type:'DEPARTMENT',parent_id:a.id,subscription_plan:'STARTER'}});
  const foreignDepartment=await db.team.create({data:{name:'Foreign department',slug:'user-dept-b-'+suffix(),team_type:'DEPARTMENT',parent_id:b.id,subscription_plan:'STARTER'}});
  const [member,admin,peer,foreign,owner,platform,move,legacy,change]=await Promise.all([
-  fixture(a,'MEMBER'),fixture(a,'ADMIN'),fixture(a,'MEMBER'),fixture(b,'MEMBER'),fixture(a,'OWNER'),fixture(a,'PLATFORM_ADMIN'),fixture(a,'MEMBER'),fixture(a,'MEMBER'),fixture(a,'MEMBER')
+  fixture(a,'MEMBER'),fixture(a,'ADMIN'),fixture(a,'MEMBER'),fixture(b,'MEMBER'),fixture(a,'OWNER'),fixture(a,'PLATFORM_ADMIN'),fixture(a,'MEMBER'),fixture(a,'MEMBER',true),fixture(a,'MEMBER')
  ]);
- await db.users.update({where:{id:legacy.user.id},data:{is_admin:true}});
  const anon=client(), own=path(member.user.id), other=path(peer.user.id), foreignPath=path(foreign.user.id);
  assert.equal((await anon(own)).status,401);
  let res=await member.req(own);assert.equal(res.status,200);redacted((await res.json())[0]);

@@ -44,7 +44,7 @@ export async function authorizeApiKey(req: Request | NextRequest): Promise<KeyRe
       where: { key_prefix: raw.slice(0, 12), status: "ACTIVE" },
       select: {
         id: true, tenant_id: true, key_hash: true, created_by: true,
-        user: { select: { id: true, team_id: true, team_role: true, is_admin: true, is_account_admin: true, userStatus: true, mustChangePassword: true } },
+        user: { select: { id: true, team_id: true, team_role: true, is_admin: true, is_account_admin: true, userStatus: true, mustChangePassword: true, session_version: true, mfaEnabled: true, mfaSecret: true, authenticators: { select: { id: true } } } },
         team: { select: { id: true, status: true, slug: true, subscription_plan: true, assigned_plan: { select: { slug: true } } } },
       },
     });
@@ -58,7 +58,8 @@ export async function authorizeApiKey(req: Request | NextRequest): Promise<KeyRe
       // API and cookie identities must not disagree. Existing database
       // extensions can otherwise replace an explicit API tenant with a session tenant.
       const browserActor = req.headers.get("cookie") ? await getCurrentUserTeamId() : null;
-      if ((browserActor && browserActor.teamId !== auth.tenantId) ||
+      const authCookie = /(?:^|;\s*)(?:__Secure-)?next-auth\.session-token(?:\.\d+)?=/.test(req.headers.get("cookie") || "");
+      if ((authCookie && !browserActor) || (browserActor && browserActor.teamId !== auth.tenantId) ||
           !eligibleKeyIssuer(candidate.user, candidate.team, auth.tenantId) || !eligibleKeyPlan(candidate.team)) {
         await auditKey(req, auth, 401);
         return { auth: null, status: 401 };
@@ -80,7 +81,7 @@ export async function authorizeApiKey(req: Request | NextRequest): Promise<KeyRe
           id: auth.apiKeyId, tenant_id: auth.tenantId, created_by: candidate.created_by, status: "ACTIVE",
           team: { is: { id: auth.tenantId, status: "ACTIVE" } },
           user: { is: { id: candidate.created_by, team_id: auth.tenantId, userStatus: "ACTIVE", mustChangePassword: false,
-            team_role: candidate.user.team_role, is_admin: candidate.user.is_admin, is_account_admin: candidate.user.is_account_admin } },
+            team_role: candidate.user.team_role, is_admin: candidate.user.is_admin, is_account_admin: candidate.user.is_account_admin, mfaEnabled: true, session_version: candidate.user.session_version } },
         },
         data: { last_used: new Date() },
       });

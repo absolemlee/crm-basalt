@@ -1,8 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { prismadb } from "@/lib/prisma";
 import { hashOAuthValue, validLinkToken } from "./oauth-policy";
+import { requiresPrivilegedMfa } from "./privileged-mfa-policy";
 import { oauthMaySignIn } from "./session-policy";
-import { isTenantManager, isPlatformPrincipal } from "./tenant-policy";
+import { isPlatformPrincipal } from "./tenant-policy";
 
 export const LINK_COOKIE = process.env.NEXTAUTH_URL?.startsWith("https://") ? "__Host-uoc-oauth-link" : "uoc-oauth-link";
 export async function readLinkedOAuthUser(identityKey: string) {
@@ -17,7 +18,7 @@ export async function readLinkedOAuthUser(identityKey: string) {
 export async function resolveOAuthUser(identityKey: string) {
     const user = await readLinkedOAuthUser(identityKey);
     // Direct OAuth login must not replace any local factor or privileged MFA.
-    if (!user || !oauthMaySignIn(user) || user.mfaSecret || user.authenticators.length || isTenantManager(user)) return null;
+    if (!user || !oauthMaySignIn(user) || user.mfaSecret || user.authenticators.length || requiresPrivilegedMfa(user)) return null;
     return user;
 }
 

@@ -9,6 +9,7 @@ import TwitterProvider from "next-auth/providers/twitter";
 import { supportedLoginProviders, providerNamespace, externalIdentityKey } from "./oauth-policy";
 import { resolveOAuthUser, readLinkedOAuthUser } from "./oauth-identity";
 import { issueOAuthStep, consumeOAuthStep, stepMethods } from "./oauth-step";
+import { privilegedSessionAllowed, privilegedBootstrapAllowed, requiresPrivilegedMfa } from "./privileged-mfa-policy";
 import { consumeRecoveryCode, recoveryCodeCount } from "./mfa-recovery";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { comparePassword } from "@/lib/password-utils";
@@ -122,7 +123,8 @@ export const authOptions: NextAuthOptions = {
           throw new Error("MFA configuration requires recovery");
         }
         // Record successful login step (SOC2 Compliance)
-        await logActivityInternal(userAny.id, "LOGIN_SUCCESS", "auth", userAny.mfaEnabled ? "Step 1: Credentials" : "Full login", userAny.team_id);
+        const restricted = requiresPrivilegedMfa(userAny) && (!userAny.mfaEnabled || userAny.mustChangePassword);
+        await logActivityInternal(userAny.id, restricted ? "MFA_BOOTSTRAP_LOGIN" : "LOGIN_SUCCESS", "auth", restricted ? "Restricted enrollment or password reset credential" : "Verified credentials", userAny.team_id);
 
         return user;
       },
@@ -132,7 +134,7 @@ export const authOptions: NextAuthOptions = {
     // Update lastLoginAt only on sign-in to avoid concurrent session-triggered writes
     async signIn({ user, account }: any) {
       if (account?.provider !== "credentials" || !isObjectId(user?.id)) return;
-      await recordLocalLogin(user.id);
+      await recordLocalLogin(user.id, requiresPrivilegedMfa(user) && (!user.mfaEnabled || user.mustChangePassword));
     },
   },
   callbacks: {
@@ -148,20 +150,38 @@ export const authOptions: NextAuthOptions = {
         } });
         if (!local || local.userStatus !== "ACTIVE" || user.session_version !== local.session_version ||
           !Number.isSafeInteger(local.session_version) || local.session_version < 1) throw new Error("Session identity invalid");
-        bindLocalToken(token, local);
+        bindLocalToken(token, local, user.mfaEnabled === true, true);
       }
       return token;
     },
-    async session({ token, session }: any) {
+    async session(args: any) { return sessionFor(args, false); },
+  },
+};
+
+// Use only within explicitly allowlisted enrollment/password-reset handlers.
+export const bootstrapAuthOptions: NextAuthOptions = {
+  ...authOptions,
+  callbacks: { ...authOptions.callbacks, async session(args: any) { return sessionFor(args, true); } },
+};
+
+async function sessionFor({ token, session }: any, allowBootstrap: boolean) {
       // Bind every authenticated request to a stable database ID and exact
       // revocation version, not a mutable email or provider profile ID.
       if (!isObjectId(token?.id)) throw new Error("Session invalid");
       const user = await prismadb.users.findUnique({
         where: { id: token.id },
-        include: { assigned_team: { include: { assigned_plan: true } } },
+        include: { assigned_team: { include: { assigned_plan: true } }, authenticators: { select: { id: true } } },
       });
       if (!currentSessionMatches(token, user)) throw new Error("Session invalid");
 
+      if (!privilegedSessionAllowed(user, token)) {
+        if (allowBootstrap && privilegedBootstrapAllowed(user, token)) {
+          return { user: { id: user.id, email: user.email, session_version: user.session_version, mustChangePassword: user.mustChangePassword }, expires: session.expires, uocBootstrap: true };
+        }
+        // Return an empty response, not a weakened authenticated principal.
+        // NextAuth preserves the credential JWT for the dedicated enrollment path.
+        return {};
+      }
       session.user.id = user.id;
       session.user.session_version = user.session_version;
       session.user.name = user.name;
@@ -186,21 +206,20 @@ export const authOptions: NextAuthOptions = {
         }
       }
       return session;
-    },
-  },
-};
+}
 
-
-async function recordLocalLogin(id: string) {
+async function recordLocalLogin(id: string, bootstrap = false) {
   try {
     const local = await prismadb.users.findUnique({ where: { id }, select: { id: true, team_id: true, userStatus: true } });
     if (!local || local.userStatus !== "ACTIVE") return;
     await prismadb.users.update({ where: { id }, data: { lastLoginAt: new Date() } });
-    await logActivityInternal(id, "LOGIN_SUCCESS", "Auth", "User logged in successfully", local.team_id);
+    await logActivityInternal(id, bootstrap ? "MFA_BOOTSTRAP_LOGIN" : "LOGIN_SUCCESS", "Auth", bootstrap ? "Restricted credential accepted" : "User logged in successfully", local.team_id);
   } catch { console.error("Login audit update failed"); }
 }
 
-function bindLocalToken(token: any, local: any) {
+function bindLocalToken(token: any, local: any, mfaVerified = false, credentialAuthenticated = false) {
+  token.uocMfaVerified = mfaVerified;
+  token.uocCredentialAuthenticated = credentialAuthenticated;
   token.id = local.id;
   token.sub = local.id;
   token.email = local.email;
@@ -299,7 +318,7 @@ export function requestOAuthOptions(options: NextAuthOptions, linkToken: string 
       if (args.account?.provider === "oauth-stepup") {
         const local = steppedLogin && await readLinkedOAuthUser(steppedLogin.identityKey);
         if (!local || local.id !== steppedLogin!.id || local.session_version !== steppedLogin!.version || !stepMethods(local).length) throw new Error("MFA session invalid");
-        bindLocalToken(args.token, local);
+        bindLocalToken(args.token, local, true);
         args.token.name = local.name;
         args.token.picture = local.avatar;
         return args.token;
