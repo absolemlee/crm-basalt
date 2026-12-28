@@ -1,436 +1,145 @@
-
+import { createHash } from "node:crypto";
+import { z } from "zod";
 import { prismadb } from "@/lib/prisma";
-import { ExecutionStatus, Prisma } from "@prisma/client";
-import { systemLogger } from "@/lib/logger";
+import { ExecutionStatus } from "@prisma/client";
+import { isObjectId } from "@/lib/tenant-policy";
 
-/**
- * FlowState Engine v2 — Enhanced with delay, loop, parallel, and webhook support.
- */
-
-// ── Step log entry (persisted for execution history) ────────────────────────
-interface StepLog {
-    nodeId: string;
-    nodeType: string;
-    label: string;
-    status: "completed" | "failed" | "skipped" | "waiting";
-    startTime: number;
-    endTime?: number;
-    inputData?: Record<string, unknown>;
-    outputData?: Record<string, unknown>;
-    error?: string;
-    branch?: string;
+// Safe deterministic subset. Legacy effect-producing or simulated action nodes
+// are not registered executors and cannot report fabricated success.
+const nodeId=z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).refine(v=>!["__proto__","constructor","prototype"].includes(v));
+const node=z.object({id:nodeId,type:z.enum(["trigger","condition","decision","delay"]),data:z.record(z.string(),z.unknown()).optional()}).passthrough();
+const edge=z.object({source:nodeId,target:nodeId,sourceHandle:z.string().nullable().optional()}).passthrough();
+const graphSchema=z.object({nodes:z.array(node).min(1).max(200),edges:z.array(edge).max(400)});
+type Graph=z.infer<typeof graphSchema>;
+type Node=z.infer<typeof node>;
+const conditionSchema=z.object({
+ field:z.string().regex(/^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+){0,9}$/).max(200),
+ operator:z.enum(["equals","not_equals","contains","not_contains","greater_than","less_than","greater_or_equal","less_or_equal","is_empty","is_not_empty","starts_with","ends_with"]),
+ value:z.union([z.string().max(1000),z.number().finite(),z.boolean(),z.null()]).optional(),
+}).passthrough();
+const delaySchema=z.object({duration:z.number().finite().positive(),unit:z.enum(["minutes","hours","days"])}).passthrough();
+const millis={minutes:60000,hours:3600000,days:86400000};
+function graph(raw:unknown):Graph {
+ const g=graphSchema.parse(raw), ids=new Set(g.nodes.map(n=>n.id));
+ if(ids.size!==g.nodes.length||g.nodes.filter(n=>n.type==="trigger").length!==1)throw Error("Invalid graph");
+ for(const e of g.edges)if(!ids.has(e.source)||!ids.has(e.target)||e.source===e.target)throw Error("Invalid edge");
+ for(const n of g.nodes){
+   const out=g.edges.filter(e=>e.source===n.id);
+   if(n.type==="condition"||n.type==="decision"){
+     conditionSchema.parse(n.data);
+     if(out.length!==2||!out.some(e=>e.sourceHandle==="true")||!out.some(e=>e.sourceHandle==="false"))throw Error("Invalid condition branches");
+   }
+   if(n.type==="delay"){const d=delaySchema.parse(n.data);if(d.duration*millis[d.unit]>30*86400000)throw Error("Delay too long");}
+   if(n.type==="trigger"&&g.edges.some(e=>e.target===n.id))throw Error("Invalid trigger");
+ }
+ // Kahn cycle check, including unreachable components.
+ const degrees=new Map(g.nodes.map(n=>[n.id,0]));
+ for(const e of g.edges)degrees.set(e.target,degrees.get(e.target)!+1);
+ const pending=g.nodes.filter(n=>degrees.get(n.id)===0).map(n=>n.id);let visited=0;
+ while(pending.length){const id=pending.shift()!;visited++;for(const e of g.edges.filter(e=>e.source===id)){const d=degrees.get(e.target)!-1;degrees.set(e.target,d);if(d===0)pending.push(e.target);}}
+ if(visited!==g.nodes.length)throw Error("Cyclic graph");
+ return g;
 }
-
-export async function runWorkflowEngine(workflowExecutionId: string) {
-    const execution = await prismadb.crm_Workflow_Execution.findUnique({
-        where: { id: workflowExecutionId },
-        include: { workflow: true }
-    });
-
-    if (!execution || !execution.workflow) {
-        systemLogger.error(`[WORKFLOW_ENGINE] Execution ${workflowExecutionId} not found.`);
-        return;
-    }
-
-    if (execution.status !== ExecutionStatus.RUNNING) {
-        return;
-    }
-
-    const stepLogs: StepLog[] = [];
-
-    try {
-        const nodes = execution.workflow.nodes as any[];
-        const edges = execution.workflow.edges as any[];
-        const triggerData = (execution.trigger_data as any) || {};
-
-        // Find Trigger Node
-        const triggerNode = nodes.find(n => n.type === 'trigger');
-        if (!triggerNode) {
-            throw new Error("No trigger node found in workflow.");
-        }
-
-        // Keep track of node outputs for variable substitution
-        const nodeOutputs: Record<string, any> = {
-            trigger: triggerData
-        };
-
-        // Execution Queue — supports parallel paths
-        const completedNodes: string[] = [];
-        const queue: string[] = [triggerNode.id];
-        const visited = new Set<string>();
-        let iterationCount = 0;
-
-        while (queue.length > 0) {
-            const currentNodeId = queue.shift()!;
-
-            // Skip already visited (handles join points in parallel paths)
-            if (visited.has(currentNodeId)) continue;
-            visited.add(currentNodeId);
-
-            const node = nodes.find(n => n.id === currentNodeId);
-            if (!node) continue;
-
-            // Update current node in execution record
-            await prismadb.crm_Workflow_Execution.update({
-                where: { id: workflowExecutionId },
-                data: { current_node: currentNodeId },
-            });
-
-            systemLogger.info(`[WORKFLOW_ENGINE] Executing node: ${node.id} (${node.type})`);
-
-            const stepStart = Date.now();
-            const stepLog: StepLog = {
-                nodeId: node.id,
-                nodeType: node.type,
-                label: node.data?.label || node.type,
-                status: "completed",
-                startTime: stepStart,
-            };
-
-            let outcome: string | null = null;
-
-            try {
-                const result = await executeNode(node, triggerData, nodeOutputs, workflowExecutionId);
-                nodeOutputs[node.id] = result.output;
-                outcome = result.outcome || null;
-
-                // Handle delay node → pause execution
-                if (result.paused) {
-                    stepLog.status = "waiting";
-                    stepLog.endTime = Date.now();
-                    stepLog.outputData = result.output;
-                    stepLogs.push(stepLog);
-
-                    // Save progress and exit — a scheduler will resume later
-                    await prismadb.crm_Workflow_Execution.update({
-                        where: { id: workflowExecutionId },
-                        data: {
-                            status: ExecutionStatus.RUNNING,
-                            current_node: currentNodeId,
-                            completed_nodes: completedNodes,
-                            node_outputs: nodeOutputs,
-                            step_logs: stepLogs as any,
-                            scheduled_at: result.resumeAt,
-                        },
-                    });
-                    systemLogger.info(`[WORKFLOW_ENGINE] Execution paused until ${result.resumeAt?.toISOString()}`);
-                    return;
-                }
-
-                stepLog.endTime = Date.now();
-                stepLog.outputData = result.output;
-                if (outcome) stepLog.branch = outcome;
-
-            } catch (err: any) {
-                stepLog.status = "failed";
-                stepLog.endTime = Date.now();
-                stepLog.error = err.message;
-                stepLogs.push(stepLog);
-
-                await prismadb.crm_Workflow_Execution.update({
-                    where: { id: workflowExecutionId },
-                    data: {
-                        status: ExecutionStatus.FAILED,
-                        error: `Node ${node.id} failed: ${err.message}`,
-                        completed_nodes: completedNodes,
-                        node_outputs: nodeOutputs,
-                        step_logs: stepLogs as any,
-                        completedAt: new Date()
-                    }
-                });
-                return;
-            }
-
-            stepLogs.push(stepLog);
-            completedNodes.push(currentNodeId);
-
-            // ── Find Next Nodes ─────────────────────────────────────────
-            if (node.type === 'condition' || node.type === 'decision') {
-                // Conditional: follow the matching branch
-                const edge = edges.find((e: any) => e.source === currentNodeId && e.sourceHandle === outcome);
-                if (edge) queue.push(edge.target);
-            } else if (node.type === 'loop') {
-                // Loop: handled inside executeNode, follow "done" path
-                const doneEdge = edges.find((e: any) => e.source === currentNodeId && e.sourceHandle === 'done');
-                if (doneEdge) queue.push(doneEdge.target);
-            } else {
-                // Default: follow ALL outgoing edges (enables parallel paths)
-                const outEdges = edges.filter((e: any) => e.source === currentNodeId);
-                for (const edge of outEdges) {
-                    queue.push(edge.target);
-                }
-            }
-
-            iterationCount++;
-            if (iterationCount > 200) {
-                throw new Error("Maximum node execution limit reached (200). Possible infinite loop.");
-            }
-        }
-
-        // Mark as completed
-        await prismadb.crm_Workflow_Execution.update({
-            where: { id: workflowExecutionId },
-            data: {
-                status: ExecutionStatus.COMPLETED,
-                completed_nodes: completedNodes,
-                node_outputs: nodeOutputs,
-                step_logs: stepLogs as any,
-                completedAt: new Date()
-            }
-        });
-
-        systemLogger.info(`[WORKFLOW_ENGINE] Execution ${workflowExecutionId} completed (${completedNodes.length} nodes).`);
-
-    } catch (error: any) {
-        systemLogger.error(`[WORKFLOW_ENGINE] Execution ${workflowExecutionId} failed:`, error);
-        await prismadb.crm_Workflow_Execution.update({
-            where: { id: workflowExecutionId },
-            data: {
-                status: ExecutionStatus.FAILED,
-                error: error.message,
-                step_logs: stepLogs as any,
-                completedAt: new Date()
-            }
-        });
-    }
+function condition(n:Node,trigger:unknown):boolean {
+ const d=conditionSchema.parse(n.data);let value:unknown=trigger;
+ for(const p of d.field.split(".")){
+   if(["__proto__","constructor","prototype"].includes(p))throw Error("Unsafe condition");
+   value=value!==null&&typeof value==="object"&&Object.hasOwn(value,p)?(value as Record<string,unknown>)[p]:undefined;
+ }
+ const expect=d.value;
+ switch(d.operator){
+   case "equals":return value===expect;
+   case "not_equals":return value!==expect;
+   case "is_empty":return value===undefined||value===null||value==="";
+   case "is_not_empty":return value!==undefined&&value!==null&&value!=="";
+   case "contains":return typeof value==="string"&&typeof expect==="string"&&value.includes(expect);
+   case "not_contains":return typeof value==="string"&&typeof expect==="string"&&!value.includes(expect);
+   case "starts_with":return typeof value==="string"&&typeof expect==="string"&&value.startsWith(expect);
+   case "ends_with":return typeof value==="string"&&typeof expect==="string"&&value.endsWith(expect);
+   case "greater_than":return typeof value==="number"&&typeof expect==="number"&&value>expect;
+   case "less_than":return typeof value==="number"&&typeof expect==="number"&&value<expect;
+   case "greater_or_equal":return typeof value==="number"&&typeof expect==="number"&&value>=expect;
+   case "less_or_equal":return typeof value==="number"&&typeof expect==="number"&&value<=expect;
+ }
 }
-
-// ── Resume a paused execution (called by scheduler) ─────────────────────────
-export async function resumeWorkflowExecution(executionId: string) {
-    const execution = await prismadb.crm_Workflow_Execution.findUnique({
-        where: { id: executionId },
-        include: { workflow: true },
-    });
-
-    if (!execution || execution.status !== ExecutionStatus.RUNNING) return;
-    if (!execution.scheduled_at || execution.scheduled_at > new Date()) return; // Not yet time
-
-    // Phase 4 containment: the legacy engine starts at the trigger and cannot
-    // safely reconstruct the pending queue. Preserve evidence and fail closed
-    // until durable checkpoint/resume semantics are implemented.
-    await prismadb.crm_Workflow_Execution.updateMany({
-        where: { id: executionId, status: ExecutionStatus.RUNNING, scheduled_at: execution.scheduled_at },
-        data: { status: ExecutionStatus.FAILED, scheduled_at: null,
-            error: "Automatic resume disabled: checkpoint review required", completedAt: new Date() },
-    });
+type Step="continue"|"stop";
+// One transaction per deterministic node. Checkpoint and visible execution
+// history commit together; a crash cannot advance output without progress.
+async function step(executionId:string, allowDue:boolean):Promise<Step>{
+ return prismadb.$transaction(async(tx:any):Promise<Step>=>{
+  const execution=await tx.crm_Workflow_Execution.findUnique({where:{id:executionId},include:{workflow:true}});
+  if(!execution||execution.status!==ExecutionStatus.RUNNING||!execution.workflow)return "stop";
+  const now=new Date();
+  if(execution.scheduled_at&&(!allowDue||execution.scheduled_at>now))return "stop";
+  const fail=async(reason:string):Promise<Step>=>{
+    await tx.crm_Workflow_Execution.updateMany({where:{id:executionId,status:ExecutionStatus.RUNNING},data:{status:ExecutionStatus.FAILED,scheduled_at:null,error:reason,completedAt:now}});
+    return "stop";
+  };
+  if(execution.workflow.status!=="ACTIVE"||!await tx.team.findFirst({where:{id:execution.workflow.team_id,status:"ACTIVE"},select:{id:true}}))return fail("Workflow inactive; review required");
+  let g:Graph;
+  try{g=graph({nodes:execution.workflow.nodes,edges:execution.workflow.edges});}catch{return fail("Unsupported or invalid workflow graph");}
+  const digest=createHash("sha256").update(JSON.stringify([execution.workflow_id,execution.workflow.team_id,g,execution.trigger_data])).digest("hex");
+  let cp=await tx.uocWorkflowCheckpoint.findUnique({where:{execution_id:executionId}});
+  if(!cp){
+    // Existing executions without a trustworthy checkpoint must never restart.
+    if(execution.current_node||execution.scheduled_at||execution.completed_nodes.length||(Array.isArray(execution.step_logs)&&execution.step_logs.length))return fail("Legacy checkpoint review required");
+    cp=await tx.uocWorkflowCheckpoint.create({data:{execution_id:executionId,team_id:execution.workflow.team_id,graph_hash:digest,pending:[g.nodes.find(n=>n.type==="trigger")!.id],completed:[],revision:0}});
+  }
+  if(cp.graph_hash!==digest||cp.team_id!==execution.workflow.team_id)return fail("Workflow changed; checkpoint review required");
+  const queued:string[]=cp.pending, completed:string[]=cp.completed;
+  if(!Array.isArray(queued)||!Array.isArray(completed)||completed.length>200||queued.length>200||new Set(completed).size!==completed.length||completed.some(id=>!g.nodes.some(n=>n.id===id))||queued.some(id=>!g.nodes.some(n=>n.id===id)||completed.includes(id)))return fail("Invalid checkpoint");
+  if(!queued.length)return fail("Missing pending checkpoint");
+  const current=queued[0], n=g.nodes.find(node=>node.id===current)!;
+  let branch:string|undefined, schedule:Date|null=null;
+  try{
+   if(n.type==="condition"||n.type==="decision")branch=condition(n,execution.trigger_data)?"true":"false";
+   if(n.type==="delay"){const d=delaySchema.parse(n.data);schedule=new Date(now.getTime()+d.duration*millis[d.unit]);}
+  }catch{return fail("Invalid deterministic node");}
+  const done=[...completed,current], pending=queued.slice(1);
+  for(const e of g.edges.filter(e=>e.source===current&&(!branch||e.sourceHandle===branch))){
+   if(!done.includes(e.target)&&!pending.includes(e.target))pending.push(e.target);
+  }
+  // A terminal delay still waits until its deadline, then completes on resume.
+  const finished=!pending.length&&!schedule;
+  const claim=await tx.uocWorkflowCheckpoint.updateMany({where:{execution_id:executionId,revision:cp.revision,graph_hash:digest},data:{pending,completed:done,revision:{increment:1}}});
+  if(claim.count!==1)throw Error("Checkpoint claim lost");
+  const prior=Array.isArray(execution.step_logs)?execution.step_logs.map((entry:any)=>entry?.status==="waiting"?{...entry,status:"completed",endTime:now.getTime()}:entry):[];
+  const logs=[...prior,{nodeId:current,nodeType:n.type,label:n.type,status:schedule?"waiting":"completed",startTime:now.getTime(),endTime:now.getTime(),...(branch?{branch}:{})}];
+  const changed=await tx.crm_Workflow_Execution.updateMany({where:{id:executionId,status:ExecutionStatus.RUNNING},data:{
+    current_node:current,completed_nodes:done,step_logs:logs,scheduled_at:schedule??(finished?null:now),
+    status:finished?ExecutionStatus.COMPLETED:ExecutionStatus.RUNNING,...(finished?{completedAt:now}:{})
+  }});
+  if(changed.count!==1)throw Error("Execution claim lost");
+  return schedule||finished?"stop":"continue";
+ });
 }
-
-// ── Node Execution ──────────────────────────────────────────────────────────
-type NodeResult = {
-    output: any;
-    outcome?: string | null;
-    paused?: boolean;
-    resumeAt?: Date;
-};
-
-async function executeNode(
-    node: any,
-    triggerData: any,
-    previousOutputs: Record<string, any>,
-    executionId: string
-): Promise<NodeResult> {
-    const data = node.data || {};
-
-    switch (node.type) {
-        case 'trigger':
-            return { output: triggerData };
-
-        case 'action':
-            return await handleActionNode(data, triggerData, previousOutputs);
-
-        case 'condition':
-            return await handleConditionNode(data, triggerData, previousOutputs);
-
-        case 'updateRecord':
-            return await handleUpdateRecordNode(data, triggerData, previousOutputs);
-
-        case 'delay':
-            return await handleDelayNode(data, executionId);
-
-        case 'loop':
-            return await handleLoopNode(node, data, triggerData, previousOutputs, executionId);
-
-        default:
-            systemLogger.warn(`[WORKFLOW_ENGINE] Unknown node type: ${node.type}`);
-            return { output: {} };
+async function advance(executionId:string,allowDue:boolean){
+ if(!isObjectId(executionId))return;
+ for(let i=0;i<201;i++){
+   try{
+    // A terminal delay has no pending nodes: finish only once due, with the
+    // same graph integrity check and atomic execution/checkpoint transaction.
+    if(allowDue){
+      const done=await prismadb.$transaction(async(tx:any)=>{
+        const e=await tx.crm_Workflow_Execution.findUnique({where:{id:executionId},include:{workflow:true}});
+        if(!e||e.status!==ExecutionStatus.RUNNING||!e.workflow||!e.scheduled_at||e.scheduled_at>new Date())return false;
+        const cp=await tx.uocWorkflowCheckpoint.findUnique({where:{execution_id:executionId}});
+        if(!cp||cp.pending.length!==0)return false;
+        let valid=false;
+        try{const g=graph({nodes:e.workflow.nodes,edges:e.workflow.edges});valid=e.workflow.status==="ACTIVE"&&!!await tx.team.findFirst({where:{id:e.workflow.team_id,status:"ACTIVE"},select:{id:true}})&&cp.team_id===e.workflow.team_id&&cp.graph_hash===createHash("sha256").update(JSON.stringify([e.workflow_id,e.workflow.team_id,g,e.trigger_data])).digest("hex");}catch{/* fail closed */}
+        const changed=await tx.crm_Workflow_Execution.updateMany({where:{id:executionId,status:ExecutionStatus.RUNNING,scheduled_at:e.scheduled_at},data:{status:valid?ExecutionStatus.COMPLETED:ExecutionStatus.FAILED,scheduled_at:null,completedAt:new Date(),step_logs:Array.isArray(e.step_logs)?e.step_logs.map((entry:any)=>entry?.status==="waiting"?{...entry,status:valid?"completed":"failed",endTime:Date.now()}:entry):[],...(valid?{}:{error:"Workflow changed; checkpoint review required"})}});
+        return changed.count===1;
+      });
+      if(done)return;
     }
+    if(await step(executionId,allowDue)!=="continue")return;
+    allowDue=true;
+   }catch{
+    // A concurrent writer or transient database failure has not committed our
+    // step. Leave the checkpoint intact for the next authorized invocation.
+    return;
+   }
+ }
 }
-
-// ── Delay Node ──────────────────────────────────────────────────────────────
-async function handleDelayNode(data: any, executionId: string): Promise<NodeResult> {
-    const duration = data.duration || 1;
-    const unit = data.unit || "hours";
-
-    const delayMs = {
-        minutes: duration * 60 * 1000,
-        hours: duration * 60 * 60 * 1000,
-        days: duration * 24 * 60 * 60 * 1000,
-    }[unit as string] || duration * 60 * 60 * 1000;
-
-    const resumeAt = new Date(Date.now() + delayMs);
-
-    systemLogger.info(`[WORKFLOW_ENGINE] Delay: pausing for ${duration} ${unit} until ${resumeAt.toISOString()}`);
-
-    return {
-        output: { delayed: true, duration, unit, resumeAt: resumeAt.toISOString() },
-        paused: true,
-        resumeAt,
-    };
-}
-
-// ── Loop Node ───────────────────────────────────────────────────────────────
-async function handleLoopNode(
-    node: any,
-    data: any,
-    triggerData: any,
-    previousOutputs: Record<string, any>,
-    executionId: string
-): Promise<NodeResult> {
-    const collectionPath = data.collection || "trigger.items";
-    const iteratorVar = data.iteratorVariable || "item";
-
-    // Resolve the collection from available data
-    let collection: any[] = [];
-    const parts = collectionPath.split(".");
-    let current: any = previousOutputs;
-    for (const part of parts) {
-        current = current?.[part];
-    }
-    if (Array.isArray(current)) {
-        collection = current;
-    }
-
-    systemLogger.info(`[WORKFLOW_ENGINE] Loop: iterating over ${collection.length} items`);
-
-    // Execute loop body for each item
-    // For now, the loop body nodes need to be marked with the loop as parent
-    // The engine provides each item as output for downstream nodes
-    const results: any[] = [];
-    for (let i = 0; i < collection.length; i++) {
-        results.push({
-            index: i,
-            [iteratorVar]: collection[i],
-        });
-    }
-
-    return {
-        output: {
-            loopCompleted: true,
-            itemCount: collection.length,
-            results,
-            currentItem: collection.length > 0 ? collection[collection.length - 1] : null,
-        },
-        outcome: "done",
-    };
-}
-
-// ── Action Node (send_email, notify, create_task) ───────────────────────────
-async function handleActionNode(data: any, triggerData: any, previousOutputs: Record<string, any>) {
-    const actionType = data.actionType;
-
-    const resolveVars = (str: string) => {
-        if (!str) return str;
-        return str.replace(/\{\{(.*?)\}\}/g, (match, path) => {
-            const parts = path.split('.');
-            let value: any = previousOutputs;
-            for (const part of parts) {
-                value = value?.[part];
-            }
-            return value !== undefined ? String(value) : match;
-        });
-    };
-
-    if (actionType === 'send_email') {
-        const to = resolveVars(data.to || triggerData.email || triggerData.contact?.email);
-        const subject = resolveVars(data.subject || "Workflow Notification");
-        const body = resolveVars(data.body || "");
-
-        systemLogger.info(`[WORKFLOW_ENGINE] Action: Sending Email to ${to}`);
-        return { output: { sent: true, to, subject } };
-    }
-
-    if (actionType === 'notify') {
-        const userId = data.userId || triggerData.assigned_to || triggerData.createdBy;
-        if (userId) {
-            await prismadb.crm_Notifications.create({
-                data: {
-                    user_id: userId,
-                    title: resolveVars(data.title || "Workflow Alert"),
-                    content: resolveVars(data.message || "A workflow has triggered an alert."),
-                    type: "WORKFLOW",
-                    status: "UNREAD"
-                }
-            });
-        }
-        return { output: { notified: true } };
-    }
-
-    if (actionType === 'create_task') {
-        // Future: create actual task record
-        systemLogger.info(`[WORKFLOW_ENGINE] Action: Create Task`);
-        return { output: { taskCreated: true, title: resolveVars(data.taskTitle || "New Task") } };
-    }
-
-    return { output: { success: true } };
-}
-
-// ── Condition Node ──────────────────────────────────────────────────────────
-async function handleConditionNode(data: any, triggerData: any, previousOutputs: Record<string, any>) {
-    const fieldPath = data.field || "";
-    const operator = data.operator || "equals";
-    const expectedValue = data.value;
-
-    let actualValue: any = triggerData;
-    const parts = fieldPath.split('.');
-    for (const part of parts) {
-        if (part) actualValue = actualValue?.[part];
-    }
-
-    let isTrue = false;
-    switch (operator) {
-        case 'equals': isTrue = actualValue == expectedValue; break;
-        case 'not_equals': isTrue = actualValue != expectedValue; break;
-        case 'contains': isTrue = String(actualValue).includes(String(expectedValue)); break;
-        case 'not_contains': isTrue = !String(actualValue).includes(String(expectedValue)); break;
-        case 'greater_than': isTrue = Number(actualValue) > Number(expectedValue); break;
-        case 'less_than': isTrue = Number(actualValue) < Number(expectedValue); break;
-        case 'greater_or_equal': isTrue = Number(actualValue) >= Number(expectedValue); break;
-        case 'less_or_equal': isTrue = Number(actualValue) <= Number(expectedValue); break;
-        case 'is_empty': isTrue = !actualValue || actualValue === '' || actualValue === null; break;
-        case 'is_not_empty': isTrue = !!actualValue && actualValue !== ''; break;
-        case 'starts_with': isTrue = String(actualValue).startsWith(String(expectedValue)); break;
-        case 'ends_with': isTrue = String(actualValue).endsWith(String(expectedValue)); break;
-    }
-
-    return {
-        output: { conditionMet: isTrue, actualValue, field: fieldPath, operator },
-        outcome: isTrue ? "true" : "false"
-    };
-}
-
-// ── Update Record Node ──────────────────────────────────────────────────────
-async function handleUpdateRecordNode(data: any, triggerData: any, previousOutputs: Record<string, any>) {
-    const objectType = data.objectType;
-    const recordId = triggerData.id;
-
-    if (!objectType || !recordId) {
-        throw new Error("UpdateRecordNode missing objectType or recordId context.");
-    }
-
-    const updates: Record<string, any> = {};
-    if (data.fieldUpdates) {
-        data.fieldUpdates.forEach((u: { field: string, value: string }) => {
-            updates[u.field] = u.value;
-        });
-    }
-
-    const model = (prismadb as any)[objectType];
-    if (model) {
-        await model.update({
-            where: { id: recordId },
-            data: updates
-        });
-    }
-
-    return { output: { updated: true, fields: Object.keys(updates) } };
-}
+export async function runWorkflowEngine(workflowExecutionId:string){await advance(workflowExecutionId,true);}
+export async function resumeWorkflowExecution(executionId:string){await advance(executionId,true);}

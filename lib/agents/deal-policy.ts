@@ -61,6 +61,7 @@ export function interpretModelActions(raw: string) {
     if (supportedApproval(action.actionType)) approvalPayload(action.actionType, action.payload);
     if (action.actionType === "MOVE_STAGE") z.object({ stage: z.enum(["ACTIVE","INACTIVE","PENDING","CLOSED"]) }).strict().parse(action.payload);
     if (action.actionType === "ESCALATE_HUMAN") z.object({ reason: longText.optional() }).strict().parse(action.payload);
+    if (!supportedApproval(action.actionType) && !["MOVE_STAGE","ESCALATE_HUMAN"].includes(action.actionType)) throw Error("Unregistered model action");
   }
   return parsed;
 }

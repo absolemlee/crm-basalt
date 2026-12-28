@@ -5397,6 +5397,7 @@ model UocAgent {
   kind String
   status String @default("DISABLED")
   revision Int @default(0)
+  fence Int @default(0)
   createdAt DateTime @default(now()) @db.Date
   updatedAt DateTime @updatedAt @db.Date
   @@index([owner_id, home_team_id])
@@ -5413,4 +5414,48 @@ model UocAgentGrant {
   revoked_at DateTime? @db.Date
   agent_revision Int
   @@index([agent_id, actor_id, team_id, capability, version, resource_id])
+}
+
+model UocAgentAudit {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  agent_id String @db.ObjectId
+  actor_id String @db.ObjectId
+  team_id String @db.ObjectId
+  resource_id String @db.ObjectId
+  capability String
+  version Int
+  decision String
+  correlation_id String
+  at DateTime @db.Date
+  operation String?
+  subject_id String? @db.ObjectId
+  request_id String?
+  grant_id String? @db.ObjectId
+  @@index([team_id,agent_id,at])
+  @@index([correlation_id])
+  @@index([team_id,request_id])
+}
+model UocAgentInvocation {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  key String @unique
+  binding String
+  agent_id String @db.ObjectId
+  actor_id String @db.ObjectId
+  team_id String @db.ObjectId
+  status String
+  expires_at DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Date
+  updatedAt DateTime @updatedAt @db.Date
+  @@index([team_id,agent_id,status])
+}
+model UocWorkflowCheckpoint {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  execution_id String @unique @db.ObjectId
+  team_id String @db.ObjectId
+  graph_hash String
+  pending String[]
+  completed String[]
+  revision Int @default(0)
+  updatedAt DateTime @updatedAt @db.Date
+  @@index([team_id])
 }

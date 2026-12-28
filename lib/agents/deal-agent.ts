@@ -124,11 +124,7 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
       "and decide the next best action(s) to advance the opportunity toward closing.",
       "",
       "AVAILABLE ACTIONS (choose one or more):",
-      "- DRAFT_RESPONSE: Draft a reply email to the prospect",
-      "- SEND_FOLLOWUP: Send a follow-up email",
-      "- ATTACH_DOC: Attach a specific document to the next email",
       "- SEND_QUOTE: Create a quote with specific line items (REQUIRES HUMAN APPROVAL)",
-      "- GENERATE_CONTRACT: Generate a contract from template (REQUIRES HUMAN APPROVAL)",
       "- CREATE_INVOICE: Create an invoice for accepted work (REQUIRES HUMAN APPROVAL)",
       "- APPROVE_ENTITLEMENT: Activate entitlements for the account (REQUIRES HUMAN APPROVAL)",
       "- MOVE_STAGE: Move the opportunity to a different pipeline stage",
@@ -140,7 +136,6 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
       "3. For financial actions, provide detailed line items in the payload",
       "4. Always explain your reasoning",
       "5. If the reply is ambiguous, ESCALATE_HUMAN",
-      "6. You may propose multiple actions (e.g., DRAFT_RESPONSE + ATTACH_DOC)",
       "",
       "Respond with a JSON array of actions. Each action has:",
       '{ "actionType": "...", "payload": {...}, "reasoning": "..." }',
@@ -227,18 +222,27 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
       let status = "PROPOSED";
       if (!requiresHuman) {
         try {
-          await executeAction(action.actionType, action.payload, ctx);
-          await prismadb.crm_Agentic_Actions.updateMany({
-            where: { id: record.id, team_id: ctx.teamId, status: "PROPOSED" },
-            data: { status: "EXECUTED", executed_at: new Date() },
+          status = await prismadb.$transaction(async (tx: any) => {
+            const claimed = await tx.crm_Agentic_Actions.updateMany({
+              where: { id: record.id, team_id: ctx.teamId, status: "PROPOSED", requires_human: false },
+              data: { status: "APPROVED" },
+            });
+            if (claimed.count !== 1) throw Error("Action claim lost");
+            await executeAction(tx, action.actionType, action.payload, ctx);
+            const completed = await tx.crm_Agentic_Actions.updateMany({
+              where: { id: record.id, team_id: ctx.teamId, status: "APPROVED", requires_human: false },
+              data: { status: "EXECUTED", executed_at: new Date() },
+            });
+            if (completed.count !== 1) throw Error("Action completion lost");
+            return "EXECUTED";
           });
-          status = "EXECUTED";
-        } catch (execErr) {
+        } catch {
           await prismadb.crm_Agentic_Actions.updateMany({
-            where: { id: record.id, team_id: ctx.teamId, status: "PROPOSED" },
+            where: { id: record.id, team_id: ctx.teamId, status: "PROPOSED", requires_human: false },
             data: { status: "REJECTED", result: { error: "Automatic action failed" } },
           });
-          status = "REJECTED";
+          const current = await prismadb.crm_Agentic_Actions.findFirst({where:{id:record.id,team_id:ctx.teamId},select:{status:true}});
+          status = current?.status || "UNKNOWN";
         }
       }
       results.push({ id: record.id, type: action.actionType, status, reasoning: action.reasoning });
@@ -258,6 +262,7 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
  * Human-required actions go through the approval workflow.
  */
 async function executeAction(
+  tx: any,
   actionType: string,
   payload: Record<string, any>,
   ctx: DealContext
@@ -265,7 +270,7 @@ async function executeAction(
   switch (actionType) {
     case "MOVE_STAGE": {
       if (!["ACTIVE", "INACTIVE", "PENDING", "CLOSED"].includes(payload.stage)) throw new Error("Invalid stage");
-      const changed = await prismadb.crm_Opportunities.updateMany({
+      const changed = await tx.crm_Opportunities.updateMany({
         where: { id: ctx.opportunityId, team_id: ctx.teamId },
         data: { status: payload.stage },
       });
@@ -274,9 +279,9 @@ async function executeAction(
     }
     case "ESCALATE_HUMAN": {
       if (!ctx.leadId) throw new Error("Missing lead for escalation");
-      const lead = await prismadb.crm_Leads.findFirst({ where: { id: ctx.leadId, team_id: ctx.teamId }, select: { id: true } });
+      const lead = await tx.crm_Leads.findFirst({ where: { id: ctx.leadId, team_id: ctx.teamId }, select: { id: true } });
       if (!lead) throw new Error("Lead not found");
-      await prismadb.crm_Lead_Activities.create({
+      await tx.crm_Lead_Activities.create({
         data: { lead: lead.id, user: ctx.userId, type: "agent_escalation",
           metadata: { reason: payload.reason || "Agent escalated to human", opportunityId: ctx.opportunityId } },
       });
