@@ -9,7 +9,7 @@ async function main(){
  const team=await db.team.create({data:{name:"Workflow checkpoint fixture",slug:randomUUID()}});
  const nodes=[{id:"start",type:"trigger"},{id:"pause",type:"delay",data:{duration:1,unit:"minutes"}},{id:"choice",type:"condition",data:{field:"ok",operator:"equals",value:true}},{id:"yes",type:"delay",data:{duration:1,unit:"minutes"}},{id:"no",type:"delay",data:{duration:1,unit:"minutes"}}];
  const edges=[{source:"start",target:"pause"},{source:"pause",target:"choice"},{source:"choice",target:"yes",sourceHandle:"true"},{source:"choice",target:"no",sourceHandle:"false"}];
- const workflow=await db.crm_Workflow.create({data:{name:"Synthetic checkpoint",status:"ACTIVE",trigger_type:"MANUAL",team_id:team.id,nodes:nodes as any,edges:edges as any}});
+ const workflow=await db.crm_Workflow.create({data:{name:"Synthetic checkpoint",status:"ACTIVE",trigger_type:"MANUAL",webhook_token:randomUUID(),team_id:team.id,nodes:nodes as any,edges:edges as any}});
  const execution=await db.crm_Workflow_Execution.create({data:{workflow_id:workflow.id,trigger_data:{ok:true,secret:"never log"},completed_nodes:[]}});
  const get=()=>db.crm_Workflow_Execution.findUniqueOrThrow({where:{id:execution.id}});
  await Promise.all([runWorkflowEngine(execution.id),runWorkflowEngine(execution.id)]);
@@ -34,7 +34,7 @@ async function main(){
  await db.crm_Workflow_Execution.update({where:{id:changed.id},data:{scheduled_at:new Date(Date.now()-1000)}});
  await resumeWorkflowExecution(changed.id);
  assert.equal((await db.crm_Workflow_Execution.findUniqueOrThrow({where:{id:changed.id}})).status,"FAILED");
- const bad=await db.crm_Workflow.create({data:{name:"Unsafe workflow",status:"ACTIVE",trigger_type:"MANUAL",team_id:team.id,nodes:[{id:"start",type:"trigger"},{id:"unsafe",type:"action",data:{actionType:"send_email"}}] as any,edges:[{source:"start",target:"unsafe"}]}});
+ const bad=await db.crm_Workflow.create({data:{name:"Unsafe workflow",status:"ACTIVE",trigger_type:"MANUAL",webhook_token:randomUUID(),team_id:team.id,nodes:[{id:"start",type:"trigger"},{id:"unsafe",type:"action",data:{actionType:"send_email"}}] as any,edges:[{source:"start",target:"unsafe"}]}});
  const badRun=await db.crm_Workflow_Execution.create({data:{workflow_id:bad.id,completed_nodes:[]}});
  await runWorkflowEngine(badRun.id);
  assert.equal((await db.crm_Workflow_Execution.findUniqueOrThrow({where:{id:badRun.id}})).status,"FAILED");
