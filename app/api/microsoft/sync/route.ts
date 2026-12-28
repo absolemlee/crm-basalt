@@ -1,3 +1,5 @@
+import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { resolveMailboxActor } from "@/lib/mailbox-sync";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -16,12 +18,18 @@ export async function GET(req: Request) {
         return new NextResponse("Unauthorized", { status: 401 });
     }
 
+    const context = await getCurrentUserTeamId();
+    const owner = await resolveMailboxActor(session.user.id);
+    if (!context || context.isImpersonating || !owner || context.teamId !== owner.teamId) {
+        return new NextResponse("Forbidden", { status: 403 });
+    }
+
     try {
         const url = new URL(req.url);
         const daysParam = url.searchParams.get("days");
         const days = Math.max(1, Math.min(365, parseInt(daysParam || "7", 10) || 7));
 
-        const result = await syncOutlookForUser(session.user.id, days);
+        const result = await syncOutlookForUser(owner, days);
 
         if (!result.success) {
             return new NextResponse(result.error || "Sync failed", { status: 400 });

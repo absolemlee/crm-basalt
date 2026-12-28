@@ -146,7 +146,7 @@ app/api/cron/auto-followup/route.ts,GET,false,true,true,true,true,service-bounda
 app/api/cron/billing-lifecycle/route.ts,GET,false,true,true,true,true,service-boundary-candidate
 app/api/cron/cache-reset/route.ts,POST GET,false,true,false,false,false,service-boundary-candidate
 app/api/cron/data-retention/route.ts,GET,false,false,false,true,false,service-boundary-candidate
-app/api/cron/email-sync/route.ts,GET,false,true,false,true,false,unreviewed
+app/api/cron/email-sync/route.ts,GET,false,true,false,true,false,mailbox-owner-candidate
 app/api/cron/jobs/route.ts,GET POST PATCH,true,false,true,true,true,unreviewed
 app/api/cron/process-outreach/route.ts,GET,false,true,true,true,true,unreviewed
 app/api/cron/process-voice/route.ts,GET POST,false,true,true,true,true,unreviewed
@@ -194,7 +194,7 @@ app/api/fulltext-search/route.ts,POST,true,true,true,true,true,unreviewed
 app/api/gmail/callback/route.ts,GET,true,false,false,false,false,unreviewed
 app/api/gmail/connect/route.ts,GET,true,false,false,false,false,unreviewed
 app/api/gmail/status/route.ts,GET,true,true,false,false,false,unreviewed
-app/api/gmail/sync/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/gmail/sync/route.ts,GET,true,false,false,false,false,mailbox-owner-candidate
 app/api/google/auth-url/route.ts,GET,true,false,false,false,false,unreviewed
 app/api/google/callback/route.ts,GET,true,true,false,true,false,unreviewed
 app/api/google/status/route.ts,GET,true,false,false,true,false,unreviewed
@@ -217,7 +217,7 @@ app/api/messages/route.ts,GET POST,true,false,true,true,true,unreviewed
 app/api/messages/unread/route.ts,GET,true,false,true,true,false,unreviewed
 app/api/microsoft/auth/route.ts,GET,true,false,false,false,false,unreviewed
 app/api/microsoft/callback/route.ts,GET,true,true,false,true,false,unreviewed
-app/api/microsoft/sync/route.ts,GET,true,false,false,false,false,unreviewed
+app/api/microsoft/sync/route.ts,GET,true,false,false,false,false,mailbox-owner-candidate
 app/api/my-account/route.ts,POST PUT,true,false,true,true,true,unreviewed
 app/api/oauth/authorize/route.ts,GET,false,false,false,false,false,unreviewed
 app/api/oauth/generate-code/route.ts,POST,true,true,false,true,false,unreviewed

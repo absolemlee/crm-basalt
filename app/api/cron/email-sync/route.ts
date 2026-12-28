@@ -1,3 +1,4 @@
+import { resolveMailboxActor } from "@/lib/mailbox-sync";
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
 import { requireCronAuth } from "@/lib/api-auth-guard";
@@ -33,7 +34,9 @@ export async function GET(req: Request) {
         // Sync Gmail users
         for (const token of gmailUsers) {
             if (!token.user) continue;
-            const res = await syncGmailForUser(token.user, 3); // Last 3 days for cron
+            const actor = await resolveMailboxActor(token.user);
+            if (!actor) { results.gmail.failed++; continue; }
+            const res = await syncGmailForUser(actor, 3); // Last 3 days for cron
             if (res.success) {
                 results.gmail.success++;
                 results.totalLeadsUpdated += res.leadsUpdated || 0;
@@ -45,7 +48,9 @@ export async function GET(req: Request) {
         // Sync Outlook users
         for (const token of microsoftUsers) {
             if (!token.user) continue;
-            const res = await syncOutlookForUser(token.user, 3);
+            const actor = await resolveMailboxActor(token.user);
+            if (!actor) { results.outlook.failed++; continue; }
+            const res = await syncOutlookForUser(actor, 3);
             if (res.success) {
                 results.outlook.success++;
                 results.totalLeadsUpdated += res.leadsUpdated || 0;
@@ -60,7 +65,7 @@ export async function GET(req: Request) {
         }, { status: 200 });
 
     } catch (error: any) {
-        console.error("Critical error in email sync cron:", error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        console.error("Critical error in email sync cron");
+        return NextResponse.json({ error: "Mailbox sync failed" }, { status: 500 });
     }
 }
