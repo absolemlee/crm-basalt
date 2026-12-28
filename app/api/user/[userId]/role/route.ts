@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { accountHandler, requireAccount, accountDeny, updateAccount, accountAudit } from "@/lib/account-access";
+import { mailboxOrigin } from "@/lib/mailbox-connection";
 import { canAssignAccountRole } from "@/lib/account-policy";
 export async function PATCH(req: Request, props: { params: Promise<{ userId: string }> }) {
     return accountHandler(async () => {
+        const origin=req.headers.get("origin");
+        if(req.headers.get("sec-fetch-site")==="cross-site"||(origin&&origin!==mailboxOrigin()))accountDeny();
         const { target, actor } = await requireAccount((await props.params).userId, "manage");
         const { team_role } = await req.json();
         if (!canAssignAccountRole(actor, team_role)) accountDeny();

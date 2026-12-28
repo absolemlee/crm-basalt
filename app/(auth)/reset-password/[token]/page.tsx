@@ -1,6 +1,8 @@
 import { ThemedLogo } from "@/components/ThemedLogo";
 import { ResetPasswordForm } from "./ResetPasswordForm";
 
+export const metadata = { referrer: "no-referrer" as const, robots: { index: false, follow: false } };
+
 const ResetPasswordPage = async (props: { params: Promise<{ token: string }> }) => {
     const params = await props.params;
     const token = params.token;

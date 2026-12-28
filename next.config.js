@@ -78,6 +78,11 @@ const nextConfig = {
   },
   async headers() {
     return [
+      { source: "/reset-password/:token", headers: [
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "Cache-Control", value: "no-store" },
+        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+      ] },
       {
         source: "/(.*)",
         headers: [

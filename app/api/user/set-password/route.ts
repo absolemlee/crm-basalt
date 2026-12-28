@@ -4,6 +4,7 @@ import { bootstrapAuthOptions } from "@/lib/auth";
 import { prismadb } from "@/lib/prisma";
 import { hash, compare } from "bcryptjs";
 import { hashPassword, comparePassword } from "@/lib/password-utils";
+import { mailboxOrigin } from "@/lib/mailbox-connection";
 import { systemLogger } from "@/lib/logger";
 
 /**
@@ -22,6 +23,8 @@ import { systemLogger } from "@/lib/logger";
  * - newPassword must meet basic complexity (min 8 chars).
  */
 export async function POST(req: Request) {
+  const origin=req.headers.get("origin");
+  if(req.headers.get("sec-fetch-site")==="cross-site"||(origin&&origin!==mailboxOrigin()))return new NextResponse("Cross-origin request denied",{status:403});
   const session = await getServerSession(bootstrapAuthOptions);
   if (!session?.user?.id) {
     return new NextResponse("Unauthorized", { status: 401 });
@@ -79,7 +82,7 @@ export async function POST(req: Request) {
       data: {
         session_version: { increment: 1 },
         password: hashed,
-        mustChangePassword: false
+        mustChangePassword: false, resetToken:null, resetTokenExpires:null
       },
     });
 

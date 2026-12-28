@@ -257,7 +257,7 @@ export function LoginComponent() {
       });
       toast({
         title: "Success",
-        description: "Password reset email has been sent.",
+        description: "If this account is eligible, a password reset email will be sent.",
       });
     } catch (error) {
       if (error) {

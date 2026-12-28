@@ -12,10 +12,9 @@ interface VerifyEmailClientProps {
     isPlatformAdmin?: boolean;
 }
 
-export default function VerifyEmailClient({ userEmail, isPlatformAdmin = false }: VerifyEmailClientProps) {
+export default function VerifyEmailClient({ userEmail }: VerifyEmailClientProps) {
     const [isChecking, setIsChecking] = useState(false);
     const [isResending, setIsResending] = useState(false);
-    const [isSkipping, setIsSkipping] = useState(false);
     const [verified, setVerified] = useState(false);
     const router = useRouter();
 
@@ -32,7 +31,7 @@ export default function VerifyEmailClient({ userEmail, isPlatformAdmin = false }
                     router.push("/dashboard");
                 }, 1200);
             } else {
-                toast.error("Email not yet verified. Please check your inbox and click the verification link.");
+                toast.error(data.status === "PROVIDER_NOT_CONFIGURED" ? "Email verification provider is not configured." : "Email not yet verified. Check your inbox.");
             }
         } catch {
             toast.error("Failed to check verification status");
@@ -46,36 +45,16 @@ export default function VerifyEmailClient({ userEmail, isPlatformAdmin = false }
         try {
             const res = await fetch("/api/user/verify-email", { method: "POST" });
             if (res.ok) {
-                toast.success("Verification email resent! Check your inbox.");
+                const data = await res.json();
+                toast.success(data.message || "Verification requested.");
             } else {
                 const data = await res.json();
-                toast.error(data.error || "Failed to resend verification email");
+                toast.error(data.message || data.error || "Failed to request verification email");
             }
         } catch {
             toast.error("Failed to resend verification email");
         } finally {
             setIsResending(false);
-        }
-    };
-
-    const handleSkip = async () => {
-        setIsSkipping(true);
-        try {
-            const res = await fetch("/api/user/verify-email", {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ skip: true })
-            });
-            if (res.ok) {
-                toast.success("Email verification skipped");
-                router.push("/admin");
-            } else {
-                toast.error("Failed to skip verification");
-            }
-        } catch {
-            toast.error("Failed to skip verification");
-        } finally {
-            setIsSkipping(false);
         }
     };
 
@@ -89,7 +68,7 @@ export default function VerifyEmailClient({ userEmail, isPlatformAdmin = false }
             >
                 {/* Header */}
                 <div className="relative h-36 w-full bg-gradient-to-br from-blue-500/20 via-blue-500/5 to-transparent flex items-center justify-center border-b border-white/5">
-                    <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20" />
+
                     <div className="relative z-10 flex flex-col items-center">
                         <div className={cn(
                             "h-20 w-20 rounded-full border flex items-center justify-center shadow-inner mb-2 transition-colors duration-500",
@@ -115,7 +94,7 @@ export default function VerifyEmailClient({ userEmail, isPlatformAdmin = false }
                             "Your email has been successfully verified. Redirecting to dashboard..."
                         ) : (
                             <>
-                                A verification email has been sent to{" "}
+                                Request verification for{" "}
                                 <strong className="text-white">{userEmail}</strong>.
                                 <br />
                                 Please open the email and click the verification link, then come back here and click &quot;Check Status&quot;.
@@ -173,7 +152,7 @@ export default function VerifyEmailClient({ userEmail, isPlatformAdmin = false }
                                 ) : (
                                     <>
                                         <RefreshCw className="h-3.5 w-3.5" />
-                                        Resend Verification Email
+                                        Request Verification Email
                                     </>
                                 )}
                             </button>
@@ -182,19 +161,7 @@ export default function VerifyEmailClient({ userEmail, isPlatformAdmin = false }
                                 The email may take a few minutes to arrive. Check your spam folder if you don&apos;t see it.
                             </p>
 
-                            {isPlatformAdmin && (
-                                <button
-                                    onClick={handleSkip}
-                                    disabled={isSkipping}
-                                    className="w-full h-9 rounded-xl text-xs font-medium text-amber-400/60 hover:text-amber-400 flex items-center justify-center gap-2 transition-colors border border-amber-500/10 hover:border-amber-500/30 mt-2"
-                                >
-                                    {isSkipping ? (
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    ) : (
-                                        "Skip for Now (Admin)"
-                                    )}
-                                </button>
-                            )}
+
                         </div>
                     )}
                 </div>

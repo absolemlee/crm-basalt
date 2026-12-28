@@ -26,15 +26,15 @@ app/api/ai/summarize-conversation/route.ts,POST,true,false,true,false,false,unre
 app/api/ai/tokens/balance/route.ts,GET,true,false,true,false,false,unreviewed
 app/api/analytics/track/route.ts,POST,false,false,false,true,true,unreviewed
 app/api/auth/[...nextauth]/route.ts,,false,false,false,false,false,third_cycle_gate_passed_scope_change
-app/api/auth/mfa/webauthn/auth-options/route.ts,POST,false,false,false,true,true,unreviewed
-app/api/auth/mfa/webauthn/auth-verify/route.ts,POST,false,false,false,true,true,unreviewed
-app/api/auth/thirdweb/[...retired]/route.ts,,false,false,false,false,false,unreviewed
+app/api/auth/mfa/webauthn/auth-options/route.ts,POST,false,false,false,true,true,prior-gates9-16-reviewed
+app/api/auth/mfa/webauthn/auth-verify/route.ts,POST,false,false,false,true,true,prior-gates9-16-reviewed
+app/api/auth/thirdweb/[...retired]/route.ts,GET POST,false,false,false,false,false,cycle35-retired-denial-candidate
 app/api/azure/webhook/route.ts,POST GET,false,true,false,false,true,unreviewed
 app/api/basaltecho/control/route.ts,POST,true,false,false,true,false,unreviewed
 app/api/basaltecho/credits/route.ts,GET POST,true,false,false,true,false,unreviewed
 app/api/billing/stripe/checkout/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/billing/stripe/portal/route.ts,POST,true,false,true,true,true,unreviewed
-app/api/billing/surge/checkout/route.ts,,false,false,false,false,false,unreviewed
+app/api/billing/surge/checkout/route.ts,GET POST,false,false,false,false,false,cycle35-retired-denial-candidate
 app/api/blobs/signed-url/route.ts,POST,true,false,false,false,false,candidate-31-private-storage
 app/api/blog/route.ts,GET POST PUT DELETE,true,false,false,true,true,unreviewed
 app/api/cache-version/route.ts,GET,false,false,false,false,false,unreviewed
@@ -312,7 +312,7 @@ app/api/schema/objects/[id]/route.ts,GET DELETE,true,true,true,true,false,unrevi
 app/api/schema/objects/route.ts,GET POST,true,false,true,true,false,unreviewed
 app/api/social/route.ts,GET PUT,true,false,false,true,true,unreviewed
 app/api/support/create/route.ts,POST,false,false,false,true,false,unreviewed
-app/api/surge-portal/[receiptId]/route.ts,,false,false,false,false,false,unreviewed
+app/api/surge-portal/[receiptId]/route.ts,GET POST,false,false,false,false,false,cycle35-retired-denial-candidate
 app/api/synthesis/trigger/route.ts,POST,false,true,true,true,true,service-boundary-candidate
 app/api/system/add-messages-module/route.ts,POST GET,true,false,false,true,false,unreviewed
 app/api/team/members/route.ts,GET,true,false,true,true,false,unreviewed
@@ -347,7 +347,7 @@ app/api/upload/cron/route.ts,POST,false,true,false,true,false,candidate-31-priva
 app/api/upload/route.ts,POST,true,false,true,true,true,candidate-31-private-storage
 app/api/user/[userId]/admin-reset-password/route.ts,POST,true,true,false,true,true,unreviewed
 app/api/user/[userId]/modules/route.ts,GET POST,true,false,false,true,true,unreviewed
-app/api/user/[userId]/role/route.ts,PATCH,false,false,true,true,true,unreviewed
+app/api/user/[userId]/role/route.ts,PATCH,false,false,true,true,true,cycle35-candidate
 app/api/user/[userId]/route.ts,GET DELETE,true,true,true,true,true,unreviewed
 app/api/user/[userId]/set-language/route.ts,PUT,true,true,false,true,true,unreviewed
 app/api/user/[userId]/setOpenAi/route.ts,POST,true,true,true,true,true,unreviewed
@@ -366,18 +366,18 @@ app/api/user/mfa/status/route.ts,GET,true,false,false,true,true,unreviewed
 app/api/user/mfa/verify/route.ts,POST,true,false,false,true,true,unreviewed
 app/api/user/mfa/webauthn/register-options/route.ts,GET,true,false,false,true,true,unreviewed
 app/api/user/mfa/webauthn/register-verify/route.ts,POST,true,false,false,true,true,unreviewed
-app/api/user/passwordReset/route.ts,POST,false,false,false,true,true,unreviewed
-app/api/user/resetPasswordWithToken/route.ts,POST,false,false,false,true,true,unreviewed
+app/api/user/passwordReset/route.ts,POST,false,false,false,true,true,cycle35-candidate
+app/api/user/resetPasswordWithToken/route.ts,POST,false,false,false,true,true,cycle35-candidate
 app/api/user/route.ts,POST GET,true,true,true,true,true,unreviewed
-app/api/user/set-password/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/user/set-password/route.ts,POST,true,true,false,true,true,cycle35-candidate
 app/api/user/showcase-badge/route.ts,POST,true,false,false,true,true,unreviewed
-app/api/user/verify-email/route.ts,GET POST PUT,true,false,false,true,true,unreviewed
+app/api/user/verify-email/route.ts,GET POST PUT,true,false,false,true,true,cycle35-candidate
 app/api/users/[userId]/department/route.ts,PUT,true,false,true,true,true,unreviewed
 app/api/users/[userId]/modules/route.ts,GET PUT,true,false,false,true,true,unreviewed
 app/api/v1/accounts/[accountId]/route.ts,GET PUT DELETE,false,false,true,true,true,third_cycle_gate_passed_scope_change
 app/api/v1/accounts/route.ts,GET POST,false,true,true,true,true,third_cycle_gate_passed_scope_change
 app/api/v1/agent/catalog/route.ts,GET,false,false,false,true,false,unreviewed
-app/api/v1/agent/purchase/[sku]/route.ts,,false,false,false,false,false,unreviewed
+app/api/v1/agent/purchase/[sku]/route.ts,GET POST,false,false,false,false,false,cycle35-retired-denial-candidate
 app/api/v1/contacts/[contactId]/route.ts,GET PUT DELETE,false,false,true,true,true,third_cycle_gate_passed_scope_change
 app/api/v1/contacts/route.ts,GET POST,false,true,true,true,true,third_cycle_gate_passed_scope_change
 app/api/v1/leads/[leadId]/route.ts,GET PUT DELETE,false,false,true,true,true,third_cycle_gate_passed_scope_change
@@ -410,7 +410,7 @@ app/api/webhooks/microsoft/route.ts,POST,false,true,false,true,false,inbound-sec
 app/api/webhooks/ses/route.ts,POST,false,true,false,true,false,inbound-security-candidate
 app/api/webhooks/sms/route.ts,POST,false,true,true,true,false,inbound-security-candidate
 app/api/webhooks/stripe/route.ts,POST,false,true,true,true,true,unreviewed
-app/api/webhooks/surge/route.ts,,false,false,false,false,false,unreviewed
+app/api/webhooks/surge/route.ts,GET POST,false,false,false,false,false,cycle35-retired-denial-candidate
 app/api/workflows/[id]/executions/route.ts,GET,true,false,false,true,false,unreviewed
 app/api/workflows/[id]/webhook-token/route.ts,POST DELETE,true,true,false,true,true,unreviewed
 app/api/workflows/scheduler/tick/route.ts,POST,false,true,false,true,false,service-boundary-candidate

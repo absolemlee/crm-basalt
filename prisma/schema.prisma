@@ -1223,6 +1223,8 @@ model Users {
   userLanguage         Language                 @default(en)
   mustChangePassword   Boolean                  @default(false)
   sesEmailVerified     Boolean                  @default(false)
+  uocSesVerifiedEmail String?
+  uocSesVerifiedAt DateTime? @db.Date
   isFreemailAccount            Boolean                  @default(false)
   freemailWarningAcknowledged  Boolean                  @default(false)
   termsAccepted        Boolean                  @default(false)
@@ -5371,4 +5373,17 @@ model UocDocumentTextIndex {
   indexedBy   String   @db.ObjectId
   updatedAt   DateTime @updatedAt
   @@index([teamId])
+}
+
+model UocPasswordReset {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String   @unique @db.ObjectId
+  teamId         String   @db.ObjectId
+  email          String
+  sessionVersion Int
+  tokenHash      String   @unique
+  expiresAt      DateTime @db.Date
+  state          String
+  receipt        String?
+  @@index([expiresAt])
 }
