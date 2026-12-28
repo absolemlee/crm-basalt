@@ -17,6 +17,8 @@ import { systemLogger } from "@/lib/logger";
  * For each eligible item, calls the existing followup endpoint logic.
  */
 export async function GET(req: Request) {
+  const authorized = requireCronAuth(req);
+  if (authorized instanceof Response) return authorized;
   try {
     const now = new Date();
     let processed = 0;
@@ -65,9 +67,7 @@ export async function GET(req: Request) {
       });
 
       for (const item of eligibleItems) {
-        const authorized = requireCronAuth(req);
-    if (authorized instanceof Response) return authorized;
-    try {
+        try {
           if (!item.lead) continue;
 
           // Check if lead is still eligible (not unsubscribed, not replied, not opted out)
