@@ -190,9 +190,8 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
     // ─── 4. Parse agent output ─────────────────────────────────────────
     let proposedActions: AgentAction[] = [];
     try {
-      const jsonMatch = rawResponse.match(/\[[\s\S]*\]/);
-      if (!jsonMatch) throw new Error("Missing action list");
-      proposedActions = interpretModelActions(jsonMatch[0]);
+      if (rawResponse.length > 100000) throw new Error("Action response too large");
+      proposedActions = interpretModelActions(rawResponse);
     } catch (parseErr) {
       systemLogger.warn("[DEAL_AGENT] Invalid model action schema");
       // Fallback: escalate to human
