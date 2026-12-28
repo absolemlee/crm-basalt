@@ -39,8 +39,8 @@ export const NewMessageModal = ({ customTrigger }: NewMessageModalProps) => {
     const [subject, setSubject] = useState("");
     const [body, setBody] = useState("");
     const [sendEmail, setSendEmail] = useState(false);
-    const [trackClicks, setTrackClicks] = useState(true);
-    const [trackOpens, setTrackOpens] = useState(true);
+    const [trackClicks, setTrackClicks] = useState(false);
+    const [trackOpens, setTrackOpens] = useState(false);
     const [isEnhancing, setIsEnhancing] = useState(false);
     const router = useRouter();
 
@@ -55,38 +55,15 @@ export const NewMessageModal = ({ customTrigger }: NewMessageModalProps) => {
 
         setIsSending(true);
         try {
-            const res = await fetch("/api/messages", {
+            const res = await fetch(sendEmail ? "/api/email/send" : "/api/messages", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    recipient_ids: [toUserId], // If sendEmail is true and toUserId is an email, the backend needs to handle this or we need to resolve it.
-                    // However, for now, we assume if it's an email input, we might need a way to look it up or just pass it?
-                    // Given the backend expects recipient_ids to be user IDs, we should probably stick to selecting users even for email if possible,
-                    // OR update the backend. But the prompt says "transform into a text input".
-                    // If the text input is an email, we pass it. The backend I updated handles `recipient_ids` as IDs.
-                    // If the user types an email in the input, `toUserId` will be that email.
-                    // The backend will fail if it tries to map that email to a User ID in `prismadb.internalMessage.create` if it expects an ObjectId.
-                    // But `recipient_id` in schema is just String @db.ObjectId. It MIGHT fail if it's not a valid ObjectId.
-                    // Let's assume for this specific flow, the user types a name or email and we might need to handle it.
-                    // BUT for "Send as Email", if we type an email address that ISN'T a user, the internal message creation will fail on ObjectId constraint.
-                    // Integrating "text input" implies flexibility.
-                    // To be safe: if it's a valid ID, send as ID. If it's an email, we might need to find the user first?
-                    // Or maybe the user keeps selecting from a list but the UI looks like a text input?
-                    // The request says "transform into a text input".
-                    // I'll send it as is. If the backend fails, I would need to update the backend to find user by email.
-                    // I will optimistically update the backend in a follow-up if needed, or assumethe input maps to a user ID if they type a name (search).
-                    // Actually, if it's a text input, they probably type an email. I should probably try to find the user by email on the backend.
-                    subject: subject,
-                    body_text: body,
-                    status: "SENT",
-                    send_email: sendEmail,
-                    recipient_email: sendEmail && toUserId.includes("@") ? toUserId : undefined, // Hint to backend
-                    trackClicks: sendEmail ? trackClicks : false,
-                    trackOpens: sendEmail ? trackOpens : false,
-                }),
+                body: JSON.stringify(sendEmail ? {to:toUserId,subject,text:body} : {recipient_ids:[toUserId],subject,body_text:body,status:"SENT"}),
             });
-
-            if (!res.ok) throw new Error("Failed to send message");
+            if (!res.ok) {
+                const data=await res.json().catch(()=>({}));
+                throw new Error(data.message || "Failed to send message");
+            }
 
             toast.success("Message sent successfully!");
             setOpen(false);
@@ -96,7 +73,7 @@ export const NewMessageModal = ({ customTrigger }: NewMessageModalProps) => {
             setSendEmail(false);
             router.refresh();
         } catch (error) {
-            toast.error("Failed to send message");
+            toast.error(error instanceof Error ? error.message : "Failed to send message");
         } finally {
             setIsSending(false);
         }
@@ -189,7 +166,7 @@ export const NewMessageModal = ({ customTrigger }: NewMessageModalProps) => {
                                         <span className="text-[10px] font-bold text-white/70 uppercase">CTR</span>
                                     </div>
                                 </div>
-                                <Switch checked={trackClicks} onCheckedChange={setTrackClicks} className="scale-75" />
+                                <Switch disabled checked={trackClicks} onCheckedChange={setTrackClicks} className="scale-75" />
                             </div>
 
                             <div className="flex items-center justify-between p-2 rounded-lg bg-white/[0.02] border border-white/5">
@@ -201,7 +178,7 @@ export const NewMessageModal = ({ customTrigger }: NewMessageModalProps) => {
                                         <span className="text-[10px] font-bold text-white/70 uppercase">Open</span>
                                     </div>
                                 </div>
-                                <Switch checked={trackOpens} onCheckedChange={setTrackOpens} className="scale-75" />
+                                <Switch disabled checked={trackOpens} onCheckedChange={setTrackOpens} className="scale-75" />
                             </div>
                         </div>
                     )}

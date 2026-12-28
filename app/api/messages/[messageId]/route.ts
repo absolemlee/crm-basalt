@@ -1,189 +1,57 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
-
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ messageId: string }> }) {
-    try {
-        const { messageId } = await params;
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
-        const userId = session.user.id;
-        const body = await req.json();
-        const { action, ...updates } = body;
-
-        if (!messageId) {
-            return NextResponse.json({ error: "Message ID required" }, { status: 400 });
-        }
-
-        // Get the message to check permissions
-        const message = await prismadb.internalMessage.findUnique({
-            where: { id: messageId },
-            include: { recipients: true },
-        });
-
-        if (!message) {
-            return NextResponse.json({ error: "Message not found" }, { status: 404 });
-        }
-
-        const isSender = message.sender_id === userId;
-        const isRecipient = (message.recipients as any[]).some(r => r.recipient_id === userId);
-
-        if (!isSender && !isRecipient) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-        }
-
-        // Handle specific actions
-        if (action === "update_draft") {
-            if (!isSender || message.status !== "DRAFT") {
-                return NextResponse.json({ error: "Cannot edit this message" }, { status: 400 });
+import { browserCampaignActor,campaignBody,campaignError,problem,type DB } from "@/lib/campaign-policy";
+import { getMessage,messageRecipients,messageContent,validateParent,safeMessageView } from "@/lib/internal-message-policy";
+type Context={params:Promise<{messageId:string}>};
+export async function PATCH(req:Request,{params}:Context){
+    try{
+        const a=await browserCampaignActor(req),id=(await params).messageId,b=await campaignBody(req);
+        const result=await prismadb.$transaction(async(db:DB)=>{
+            const m=await getMessage(db,a,id),sender=m.sender_id===a.userId,recipient=m.recipients.some(r=>r.recipient_id===a.userId);
+            if(b.action==="update_draft"){
+                if(!sender||m.status!=="DRAFT")return problem(409,"Only your draft can be edited");
+                const status=b.status??"DRAFT";
+                if(status!=="DRAFT"&&status!=="SENT")return problem(400,"Invalid draft status");
+                const content=messageContent({subject:b.subject??m.subject,body_text:b.body_text??m.body_text,body_html:b.body_html??m.body_html,priority:b.priority??m.priority,labels:m.labels},status==="DRAFT");
+                const ids=await messageRecipients(db,a,b.recipient_ids??m.recipients.map(r=>r.recipient_id));
+                if(status==="SENT"&&!ids.length)return problem(400,"Select a team recipient");
+                await validateParent(db,a,m.parent_id,ids);
+                const changed=await db.internalMessage.updateMany({where:{id,team_id:a.teamId,sender_id:a.userId,status:"DRAFT"},data:{...content,status,sentAt:status==="SENT"?new Date():null}});
+                if(changed.count!==1)return problem(409,"Message changed");
+                await db.internalMessageRecipient.deleteMany({where:{message_id:id}});
+                if(ids.length)await db.internalMessageRecipient.createMany({data:ids.map(recipient_id=>({message_id:id,recipient_id,recipient_type:"TO"}))});
+                const updated=await db.internalMessage.findUnique({where:{id},include:{recipients:true}});
+                if(!updated)return problem(409,"Message unavailable");
+                await db.systemActivity.create({data:{team_id:a.teamId,userId:a.userId,resource:id,action:status==="SENT"?"INTERNAL_MESSAGE_SENT":"INTERNAL_MESSAGE_DRAFT_UPDATED"}});
+                return safeMessageView(db,a,updated);
             }
-
-            const updatedMessage = await prismadb.internalMessage.update({
-                where: { id: messageId },
-                data: {
-                    subject: updates.subject,
-                    body_text: updates.body_text,
-                    status: updates.status || "DRAFT",
-                    recipients: updates.recipient_ids ? {
-                        deleteMany: {},
-                        create: updates.recipient_ids.map((id: string) => ({
-                            recipient_id: id,
-                            recipient_type: "TO",
-                        })),
-                    } : undefined,
-                },
-            });
-
-            return NextResponse.json(updatedMessage);
-        }
-
-        if (action === "archive") {
-            if (isRecipient) {
-                // Update recipient status
-                await prismadb.internalMessageRecipient.updateMany({
-                    where: { message_id: messageId, recipient_id: userId },
-                    data: { is_archived: true },
-                });
-            }
-            if (isSender) {
-                // For sender, maybe add "archived" label?
-                // Or if Sent view uses is_archived on message?
-                // Let's assume sender just labels it archived
-                const updatedLabels = [...(message.labels as any[] || [])];
-                if (!updatedLabels.includes("archived")) updatedLabels.push("archived");
-
-                await prismadb.internalMessage.update({
-                    where: { id: messageId },
-                    data: { labels: updatedLabels },
-                });
-            }
-            return NextResponse.json({ success: true, message: "Archived" });
-        }
-
-        if (action === "delete") {
-            if (isRecipient) {
-                // Update recipient status
-                await prismadb.internalMessageRecipient.updateMany({
-                    where: { message_id: messageId, recipient_id: userId },
-                    data: { is_deleted: true },
-                });
-            }
-            if (isSender) {
-                if (message.status === "DRAFT") {
-                    // Permanently delete drafts
-                    await prismadb.internalMessage.delete({ where: { id: messageId } });
-                    return NextResponse.json({ success: true, message: "Draft deleted" });
-                } else {
-                    // Soft delete for sent items using labels
-                    const updatedLabels = [...(message.labels as any[] || [])];
-                    if (!updatedLabels.includes("trash")) updatedLabels.push("trash");
-
-                    await prismadb.internalMessage.update({
-                        where: { id: messageId },
-                        data: { labels: updatedLabels },
-                    });
+            if(["archive","delete","restore"].includes(b.action)){
+                if(recipient&&m.status!=="DRAFT")await db.internalMessageRecipient.updateMany({where:{message_id:id,recipient_id:a.userId,message:{is:{id,team_id:a.teamId,status:{not:"DRAFT"}}}},data:b.action==="archive"?{is_archived:true}:b.action==="delete"?{is_deleted:true}:{is_deleted:false,is_archived:false}});
+                if(sender){
+                    const labels=b.action==="restore"?m.labels.filter(l=>l!=="trash"&&l!=="archived"):Array.from(new Set([...m.labels,b.action==="archive"?"archived":"trash"]));
+                    await db.internalMessage.updateMany({where:{id,team_id:a.teamId,sender_id:a.userId},data:{labels}});
                 }
+                return {success:true};
             }
-            return NextResponse.json({ success: true, message: "Deleted" });
-        }
-
-        if (action === "restore") {
-            if (isRecipient) {
-                await prismadb.internalMessageRecipient.updateMany({
-                    where: { message_id: messageId, recipient_id: userId },
-                    data: { is_deleted: false, is_archived: false },
-                });
+            if(recipient&&m.status!=="DRAFT"&&typeof b.is_read==="boolean"){
+                await db.internalMessageRecipient.updateMany({where:{message_id:id,recipient_id:a.userId,message:{is:{team_id:a.teamId,status:{not:"DRAFT"}}}},data:{is_read:b.is_read,read_at:b.is_read?new Date():null}});
+                return {success:true};
             }
-            if (isSender) {
-                const updatedLabels = (message.labels as any[] || []).filter(l => l !== "trash" && l !== "archived");
-                await prismadb.internalMessage.update({
-                    where: { id: messageId },
-                    data: { labels: updatedLabels },
-                });
-            }
-            return NextResponse.json({ success: true, message: "Restored" });
-        }
-
-        // Generic update (e.g. is_read)
-        if (isRecipient && typeof updates.is_read === 'boolean') {
-            await prismadb.internalMessageRecipient.updateMany({
-                where: { message_id: messageId, recipient_id: userId },
-                data: { is_read: updates.is_read, read_at: updates.is_read ? new Date() : null },
-            });
-            return NextResponse.json({ success: true });
-        }
-
-        return NextResponse.json({ error: "Invalid action" }, { status: 400 });
-    } catch (error) {
-        console.error("Error updating message:", error);
-        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-    }
+            return problem(400,"Invalid action");
+        });
+        return NextResponse.json(result);
+    }catch(e){return campaignError(e);}
 }
-
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ messageId: string }> }) {
-    try {
-        const { messageId } = await params;
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
-        const userId = session.user.id;
-
-        const message = await prismadb.internalMessage.findUnique({
-            where: { id: messageId },
-            include: { recipients: true },
+export async function DELETE(req:Request,{params}:Context){
+    try{
+        const a=await browserCampaignActor(req),id=(await params).messageId;
+        await prismadb.$transaction(async(db:DB)=>{
+            const m=await getMessage(db,a,id);
+            // Sender can hide their own copy without destroying another participant's message.
+            if(m.sender_id===a.userId)await db.internalMessage.updateMany({where:{id,team_id:a.teamId,sender_id:a.userId},data:{labels:Array.from(new Set([...m.labels,"purged"]))}});
+            if(m.recipients.some(r=>r.recipient_id===a.userId))await db.internalMessageRecipient.updateMany({where:{message_id:id,recipient_id:a.userId,message:{is:{team_id:a.teamId}}},data:{is_deleted:true,is_archived:true,is_hidden:true}});
+            await db.systemActivity.create({data:{team_id:a.teamId,userId:a.userId,resource:id,action:"INTERNAL_MESSAGE_HIDDEN"}});
         });
-
-        if (!message) {
-            return NextResponse.json({ error: "Message not found" }, { status: 404 });
-        }
-
-        const isSender = message.sender_id === userId;
-        const isRecipient = (message.recipients as any[]).some(r => r.recipient_id === userId);
-
-        if (isSender) {
-            await prismadb.internalMessage.delete({ where: { id: messageId } });
-            return NextResponse.json({ success: true, message: "Permanently deleted" });
-        } else if (isRecipient) {
-            // For recipient, "Delete Forever" means removing their association with the message
-            await prismadb.internalMessageRecipient.deleteMany({
-                where: {
-                    message_id: messageId,
-                    recipient_id: userId
-                }
-            });
-            return NextResponse.json({ success: true, message: "Permanently removed from view" });
-        } else {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-        }
-
-    } catch (error) {
-        console.error("Error deleting message:", error);
-        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-    }
+        return NextResponse.json({success:true,message:"Removed from your view; message retained"});
+    }catch(e){return campaignError(e);}
 }

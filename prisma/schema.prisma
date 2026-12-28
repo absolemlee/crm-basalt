@@ -2824,6 +2824,7 @@ model InternalMessageRecipient {
   is_starred  Boolean @default(false)
   is_archived Boolean @default(false)
   is_deleted  Boolean @default(false)
+  is_hidden   Boolean? @default(false) // Personal hide, retained for audit
 
   // Timestamps
   read_at   DateTime? @db.Date
@@ -5192,5 +5193,23 @@ model OutboundDeliveryAttempt {
   messageId   String?
   createdAt   DateTime @default(now()) @db.Date
   updatedAt   DateTime @updatedAt @db.Date
+  @@index([teamId, status])
+}
+
+// Durable direct email authorization/delivery receipt. No speculative SENT record.
+model DirectEmailAttempt {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  key           String   @unique
+  teamId        String   @db.ObjectId
+  userId        String   @db.ObjectId
+  leadId        String?  @db.ObjectId
+  contactId     String?  @db.ObjectId
+  accountId     String?  @db.ObjectId
+  recipientHash String
+  contentHash   String
+  status        String   @default("CLAIMED")
+  messageId     String?
+  createdAt     DateTime @default(now()) @db.Date
+  updatedAt     DateTime @updatedAt @db.Date
   @@index([teamId, status])
 }

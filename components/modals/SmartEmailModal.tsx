@@ -53,8 +53,8 @@ export function SmartEmailModal({
     const [message, setMessage] = useState("");
     const [isHtml, setIsHtml] = useState(false);
     const [testEmail, setTestEmail] = useState("");
-    const [trackClicks, setTrackClicks] = useState(true);
-    const [trackOpens, setTrackOpens] = useState(true);
+    const [trackClicks, setTrackClicks] = useState(false);
+    const [trackOpens, setTrackOpens] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false);
     const [isTestSuccess, setIsTestSuccess] = useState(false);
 
@@ -110,6 +110,7 @@ export function SmartEmailModal({
             setLoading(true);
             await axios.post("/api/email/send", {
                 to: targetEmail,
+                test: isTest,
                 subject,
                 text: message,
                 isHtml,
@@ -236,10 +237,10 @@ export function SmartEmailModal({
                                             </div>
                                             <div className="flex flex-col">
                                                 <span className="text-xs font-medium text-white/80">CTR Tracking</span>
-                                                <span className="text-[10px] text-white/30 truncate max-w-[120px]">Detect when links are clicked</span>
+                                                <span className="text-[10px] text-white/30 truncate max-w-[120px]">Pending verified link binding</span>
                                             </div>
                                         </div>
-                                        <Switch checked={trackClicks} onCheckedChange={setTrackClicks} />
+                                        <Switch disabled checked={trackClicks} onCheckedChange={setTrackClicks} />
                                     </div>
 
                                     <div className="flex items-center justify-between group">
@@ -249,10 +250,10 @@ export function SmartEmailModal({
                                             </div>
                                             <div className="flex flex-col">
                                                 <span className="text-xs font-medium text-white/80">Open Tracking</span>
-                                                <span className="text-[10px] text-white/30 truncate max-w-[120px]">Know if they read it</span>
+                                                <span className="text-[10px] text-white/30 truncate max-w-[120px]">Pending verified delivery tracking</span>
                                             </div>
                                         </div>
-                                        <Switch checked={trackOpens} onCheckedChange={setTrackOpens} />
+                                        <Switch disabled checked={trackOpens} onCheckedChange={setTrackOpens} />
                                     </div>
 
                                     <div className="flex items-center gap-2 pt-2 border-t border-white/5">

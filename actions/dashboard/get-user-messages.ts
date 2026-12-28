@@ -1,14 +1,14 @@
 "use server";
 
 import { prismadb } from "@/lib/prisma";
-import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { mailboxBrowserActor } from "@/lib/mailbox-connection";
+import { leadScope,contactMutationScope } from "@/lib/tenant-policy";
 
 export const getUserMessages = async () => {
-    const teamInfo = await getCurrentUserTeamId();
-    if (!teamInfo?.userId) return [];
-
-    const userId = teamInfo.userId;
-    const teamId = teamInfo.teamId;
+    const actor = await mailboxBrowserActor();
+    if (!actor) return [];
+    const userId = actor.userId;
+    const teamId = actor.teamId;
 
     // 1. Fetch Unread Messages (Filtered by Team)
     const internalMessages = await prismadb.internalMessageRecipient.findMany({
@@ -17,9 +17,8 @@ export const getUserMessages = async () => {
             is_read: false,
             is_deleted: false,
             is_archived: false,
-            message: {
-                team_id: teamId || "no-team-fallback"
-            }
+            OR:[{is_hidden:false},{is_hidden:null},{is_hidden:{isSet:false}}],
+            message: { is:{team_id:teamId,status:{not:"DRAFT"}} }
         },
         include: {
             message: true
@@ -30,13 +29,16 @@ export const getUserMessages = async () => {
         take: 100
     });
 
+    const validSenders=new Set((await prismadb.users.findMany({where:{team_id:teamId,id:{in:internalMessages.map((m:any)=>m.message.sender_id)}},select:{id:true}})).map((u:any)=>u.id));
+
     // 2. Fetch New Form Submissions (Team-wide)
     let formSubmissions: any[] = [];
     if (teamId) {
         formSubmissions = await (prismadb as any).formSubmission.findMany({
             where: {
                 team_id: teamId,
-                status: "NEW"
+                status: "NEW",
+                form: {is:{OR:[{visibility:"PUBLIC"},{created_by:userId}]}}
             },
             include: {
                 form: {
@@ -54,10 +56,7 @@ export const getUserMessages = async () => {
     const emailWhereClause: any = {
         is_inbound: true,
         is_read: false,
-        OR: [
-            { user_id: userId },
-            ...(teamId ? [{ team_id: teamId }] : []),
-        ],
+        user_id:userId,team_id:teamId,
     };
 
     const unreadEmails = await prismadb.crm_Emails.findMany({
@@ -73,6 +72,7 @@ export const getUserMessages = async () => {
         where: {
             user: userId,
             type: { in: ["sms_received", "inbound_sms", "reply_received"] },
+            OR:[{assigned_lead:{is:leadScope(actor)}},{assigned_contact:{is:contactMutationScope(actor)}}],
         },
         orderBy: {
             createdAt: "desc"
@@ -86,10 +86,7 @@ export const getUserMessages = async () => {
         try {
             const recentThreads = await prismadb.crm_Email_Thread.findMany({
                 where: {
-                    OR: [
-                        { team_id: teamId },
-                        { user: userId },
-                    ]
+                    team_id:teamId,user:userId
                 },
                 orderBy: { createdAt: "desc" },
                 take: 20,
@@ -121,7 +118,7 @@ export const getUserMessages = async () => {
 
     // 6. Normalize and Combine
     const notifications = [
-        ...(internalMessages as any[]).map(m => ({
+        ...(internalMessages as any[]).filter(m=>validSenders.has(m.message.sender_id)).map(m => ({
             id: m.message.id,
             type: 'message' as const,
             createdAt: m.createdAt,

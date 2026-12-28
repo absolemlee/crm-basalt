@@ -10,7 +10,9 @@ import { prismadb } from "@/lib/prisma";
 import { InternalMessagesComponent } from "./components/InternalMessagesComponent";
 import { LearnLink } from "@/components/ui/LearnLink";
 
-import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { mailboxBrowserActor } from "@/lib/mailbox-connection";
+import { messageScope,safeMessageView } from "@/lib/internal-message-policy";
+import { leadScope,contactMutationScope } from "@/lib/tenant-policy";
 
 const MessagesRoute = async () => {
     const session = await getServerSession(authOptions);
@@ -19,18 +21,15 @@ const MessagesRoute = async () => {
         redirect("/");
     }
 
-    const teamInfo = await getCurrentUserTeamId();
-    const teamId = teamInfo?.teamId;
-    const teamRole = (session.user as any).team_role;
+    const actor = await mailboxBrowserActor();
+    if (!actor) redirect("/");
+    const teamId = actor.teamId;
     const lang = session.user.userLanguage;
     const dict = await getDictionary(lang as "en" | "cz" | "de");
 
-    // PLATFORM_ADMIN has god mode - fetch ALL team members across teams
-    const isPlatformAdmin = teamRole === "PLATFORM_ADMIN";
-
-    // Fetch team members (god mode for PLATFORM_ADMIN)
+    // Only active members of the current verified home tenant.
     const teamMembers = await prismadb.users.findMany({
-        where: isPlatformAdmin ? {} : { team_id: teamId || undefined },
+        where: { team_id: teamId, userStatus: "ACTIVE" },
         select: {
             id: true,
             name: true,
@@ -40,20 +39,14 @@ const MessagesRoute = async () => {
                 select: { name: true }
             }
         },
-        take: isPlatformAdmin ? 500 : 100, // Limit for performance
+        take: 100, // Limit for performance
     });
 
     // Fetch messages from InternalMessage table
     let messages: any[] = [];
     try {
         const rawMessages = await prismadb.internalMessage.findMany({
-            where: {
-                team_id: teamId,
-                OR: [
-                    { sender_id: session.user.id },
-                    { recipients: { some: { recipient_id: session.user.id } } },
-                ],
-            },
+            where: messageScope(actor),
             include: {
                 recipients: true,
             },
@@ -61,7 +54,8 @@ const MessagesRoute = async () => {
             take: 100,
         });
 
-        const rawMappedMessages = (rawMessages as any[]).map((m: any) => {
+        const safeMessages = (await Promise.all((rawMessages as any[]).map(m=>safeMessageView(prismadb,actor,m)))).filter(Boolean);
+        const rawMappedMessages = (safeMessages as any[]).map((m: any) => {
             let toUserId = "";
             // Determine primary "to_user" for UI display
             if (m.sender_id === session.user.id) {
@@ -161,11 +155,11 @@ const MessagesRoute = async () => {
         // 3. Get all leads/contacts for this team — include names for display (used for API and SES messages)
         const [teamLeads, teamContacts] = await Promise.all([
             prismadb.crm_Leads.findMany({
-                where: { team_id: teamId || undefined },
+                where: leadScope(actor),
                 select: { id: true, firstName: true, lastName: true, email: true },
             }),
             prismadb.crm_Contacts.findMany({
-                where: { team_id: teamId || undefined },
+                where: contactMutationScope(actor),
                 select: { id: true, first_name: true, last_name: true, email: true },
             }),
         ]);
@@ -300,7 +294,7 @@ const MessagesRoute = async () => {
         let emailThreads: any[] = [];
         try {
             const rawThreads = await prismadb.crm_Email_Thread.findMany({
-                where: teamId ? { team_id: teamId } : { user: session.user.id },
+                where: { team_id: teamId, ...(actor.isAdmin?{}:{user:actor.userId}), OR:[{lead:null},{lead:{isSet:false}},{lead:{in:teamLeadIds}}] },
                 orderBy: { createdAt: "desc" },
                 take: 100,
             });
