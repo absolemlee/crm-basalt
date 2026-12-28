@@ -52,7 +52,7 @@ export async function PUT(
         const body = await req.json();
 
         const updated = await prismadb.crm_Accounts.update({
-            where: { id: accountId },
+            where: { id: accountId, team_id: auth!.tenantId },
             data: {
                 ...(body.name !== undefined && { name: body.name }),
                 ...(body.email !== undefined && { email: body.email }),
@@ -98,7 +98,7 @@ export async function DELETE(
         if (!existing) return apiError("NOT_FOUND", "Account not found", 404);
 
         await prismadb.crm_Accounts.update({
-            where: { id: accountId },
+            where: { id: accountId, team_id: auth!.tenantId },
             data: { status: "Inactive" },
         });
 

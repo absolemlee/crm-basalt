@@ -1,3 +1,4 @@
+import { publicApiKeyFields } from "@/lib/api-key-policy";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prismadb } from "@/lib/prisma";
@@ -33,6 +34,7 @@ export default async function ApiKeysSettingsPage() {
     // Fetch existing API keys for this tenant
     const apiKeys = await prismadb.crm_ApiKeys.findMany({
         where: { tenant_id: teamInfo.teamId },
+        select: publicApiKeyFields,
         orderBy: { createdAt: "desc" }
     });
 

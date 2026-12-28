@@ -48,7 +48,7 @@ export async function PUT(
         const body = await req.json();
 
         const updated = await prismadb.crm_Leads.update({
-            where: { id: leadId },
+            where: { id: leadId, team_id: auth!.tenantId },
             data: {
                 ...(body.firstName !== undefined && { firstName: body.firstName }),
                 ...(body.lastName !== undefined && { lastName: body.lastName }),
@@ -93,7 +93,7 @@ export async function DELETE(
         if (!existing) return apiError("NOT_FOUND", "Lead not found", 404);
 
         await prismadb.crm_Leads.update({
-            where: { id: leadId },
+            where: { id: leadId, team_id: auth!.tenantId },
             data: { status: "ARCHIVED" },
         });
 

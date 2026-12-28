@@ -13,12 +13,12 @@ export const getCurrentUserTeamId = cache(async () => {
     const user = await prismadb.users.findUnique({
         where: { id: session.user.id },
         select: {
-            id: true, email: true, userStatus: true, team_id: true, is_admin: true,
+            id: true, email: true, userStatus: true, mustChangePassword: true, team_id: true, is_admin: true,
             is_account_admin: true, team_role: true,
             assigned_team: { select: { id: true, status: true } },
         },
     });
-    if (!user || user.userStatus !== "ACTIVE" || user.email.toLowerCase() !== session.user.email.toLowerCase()) return null;
+    if (!user || user.userStatus !== "ACTIVE" || user.mustChangePassword || user.email.toLowerCase() !== session.user.email.toLowerCase()) return null;
     const platform = isPlatformPrincipal(user);
     let effectiveTeamId = user.assigned_team?.status === "ACTIVE" ? user.assigned_team.id : null;
     let isImpersonating = false;

@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
 
         if (existing) {
             const updated = await prismadb.crm_Accounts.update({
-                where: { id: existing.id },
+                where: { id: existing.id, team_id: auth!.tenantId },
                 data: {
                     email: email || existing.email,
                     description: description || existing.description,

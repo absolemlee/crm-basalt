@@ -19,6 +19,9 @@
 import { getServerSession, Session } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { NextResponse } from "next/server";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { isObjectId } from "@/lib/tenant-policy";
+import { timingSafeEqual } from "node:crypto";
 
 /**
  * Verifies the caller has a valid server-side session.
@@ -29,13 +32,14 @@ import { NextResponse } from "next/server";
 export async function requireApiAuth(): Promise<Session | NextResponse> {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user) {
+    if (!isObjectId(session?.user?.id) || session.user.userStatus !== "ACTIVE" || (session as any).error) {
         return NextResponse.json(
             { error: "Unauthorized — valid session required" },
             { status: 401 }
         );
     }
 
+    if (session.user.mustChangePassword) return NextResponse.json({ error: "Password change required" }, { status: 403 });
     return session;
 }
 
@@ -48,8 +52,8 @@ export async function requireAdminAuth(): Promise<Session | NextResponse> {
     const session = await requireApiAuth();
     if (session instanceof NextResponse) return session;
 
-    // @ts-expect-error — isAdmin is set in the session callback in auth.ts
-    if (!session.user.isAdmin && !session.user.is_account_admin) {
+    const actor = await getCurrentUserTeamId();
+    if (!actor?.isAdmin || actor.teamRole === "VIEWER" || (!actor.teamId && !actor.isPlatformAdmin)) {
         return NextResponse.json(
             { error: "Forbidden — admin privileges required" },
             { status: 403 }
@@ -69,7 +73,7 @@ export function requireCronAuth(request: Request): true | NextResponse {
     const cronSecret = process.env.CRON_SECRET;
     const authHeader = request.headers.get("authorization");
 
-    if (!cronSecret) {
+    if (!cronSecret?.trim()) {
         console.error("[requireCronAuth] CRON_SECRET is not set");
         return NextResponse.json(
             { error: "Server misconfiguration" },
@@ -77,7 +81,9 @@ export function requireCronAuth(request: Request): true | NextResponse {
         );
     }
 
-    if (authHeader !== `Bearer ${cronSecret}`) {
+    const expected = Buffer.from(`Bearer ${cronSecret}`);
+    const supplied = Buffer.from(authHeader || "");
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
         return NextResponse.json(
             { error: "Unauthorized — invalid cron secret" },
             { status: 401 }

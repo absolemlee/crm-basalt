@@ -1,3 +1,4 @@
+import { publicApiKeyFields } from "@/lib/api-key-policy";
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -84,6 +85,7 @@ const TeamDetailsPage = async ({ params }: { params: Promise<{ teamId: string }>
             // Fetch API Keys
             prismadb.crm_ApiKeys.findMany({
                 where: { tenant_id: team.id },
+                select: publicApiKeyFields,
                 orderBy: { createdAt: "desc" }
             }),
             // Fetch API Logs

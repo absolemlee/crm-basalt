@@ -3,8 +3,8 @@ app/api/activity/route.ts,GET,true,false,false,false,false,unreviewed
 app/api/admin/10dlc/route.ts,GET POST,true,false,false,false,false,unreviewed
 app/api/admin/activateModule/[moduleId]/route.ts,POST,true,true,false,true,true,unreviewed
 app/api/admin/allocations/route.ts,GET POST,true,false,true,true,true,unreviewed
-app/api/admin/api-keys/[keyId]/route.ts,DELETE,true,false,true,true,true,unreviewed
-app/api/admin/api-keys/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/admin/api-keys/[keyId]/route.ts,DELETE,true,false,true,true,true,third_cycle_scope_change_pending_ci
+app/api/admin/api-keys/route.ts,POST,true,false,true,true,true,third_cycle_scope_change_pending_ci
 app/api/admin/brand/route.ts,GET POST DELETE,true,false,true,true,true,unreviewed
 app/api/admin/deactivateModule/[moduleId]/route.ts,POST,true,true,false,true,true,unreviewed
 app/api/admin/email-config/route.ts,GET,true,false,true,true,true,unreviewed
@@ -13,8 +13,8 @@ app/api/admin/integration-settings/route.ts,GET,true,false,true,true,true,unrevi
 app/api/admin/save-agent-name/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/admin/usage/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/admin/users/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
-app/api/agents/deal/approve/route.ts,POST,true,false,false,false,false,second_candidate_pending_ci
-app/api/agents/deal/process/route.ts,POST,true,true,true,true,true,second_candidate_pending_ci
+app/api/agents/deal/approve/route.ts,POST,true,false,false,false,false,second_cycle_ci_passed
+app/api/agents/deal/process/route.ts,POST,true,true,true,true,true,second_cycle_ci_passed
 app/api/ai/enhance-email/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/ai/generate-outreach-prompt/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/ai/generate-text/route.ts,POST,true,false,true,true,true,unreviewed
@@ -25,7 +25,7 @@ app/api/ai/scrape-brand/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/ai/summarize-conversation/route.ts,POST,true,false,true,false,false,unreviewed
 app/api/ai/tokens/balance/route.ts,GET,true,false,true,false,false,unreviewed
 app/api/analytics/track/route.ts,POST,false,false,false,true,true,unreviewed
-app/api/auth/[...nextauth]/route.ts,,false,false,false,false,false,unreviewed
+app/api/auth/[...nextauth]/route.ts,,false,false,false,false,false,third_cycle_scope_change_pending_ci
 app/api/auth/mfa/webauthn/auth-options/route.ts,POST,false,false,false,true,true,unreviewed
 app/api/auth/mfa/webauthn/auth-verify/route.ts,POST,false,false,false,true,true,unreviewed
 app/api/auth/thirdweb/[...retired]/route.ts,,false,false,false,false,false,unreviewed
@@ -72,7 +72,7 @@ app/api/crm/account/custom-fields/route.ts,GET PUT,true,true,true,true,true,unre
 app/api/crm/account/route.ts,POST PUT GET,true,true,true,true,true,unreviewed
 app/api/crm/accounts/import/commit/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/accounts/import/preview/route.ts,POST,true,false,false,false,false,unreviewed
-app/api/crm/campaigns/[campaignId]/contacts/route.ts,GET,true,false,false,true,false,second_candidate_pending_ci
+app/api/crm/campaigns/[campaignId]/contacts/route.ts,GET,true,false,false,true,false,second_cycle_ci_passed
 app/api/crm/cases/[caseId]/comments/route.ts,POST GET,true,true,false,true,true,unreviewed
 app/api/crm/cases/email-to-case/route.ts,POST,true,false,true,true,false,unreviewed
 app/api/crm/cases/route.ts,POST GET PUT,true,true,true,true,true,unreviewed
@@ -374,21 +374,21 @@ app/api/user/showcase-badge/route.ts,POST,true,false,false,true,true,unreviewed
 app/api/user/verify-email/route.ts,GET POST PUT,true,false,false,true,true,unreviewed
 app/api/users/[userId]/department/route.ts,PUT,true,false,true,true,true,unreviewed
 app/api/users/[userId]/modules/route.ts,GET PUT,true,false,false,true,true,unreviewed
-app/api/v1/accounts/[accountId]/route.ts,GET PUT DELETE,false,false,true,true,true,unreviewed
-app/api/v1/accounts/route.ts,GET POST,false,true,true,true,true,unreviewed
+app/api/v1/accounts/[accountId]/route.ts,GET PUT DELETE,false,false,true,true,true,third_cycle_scope_change_pending_ci
+app/api/v1/accounts/route.ts,GET POST,false,true,true,true,true,third_cycle_scope_change_pending_ci
 app/api/v1/agent/catalog/route.ts,GET,false,false,false,true,false,unreviewed
 app/api/v1/agent/purchase/[sku]/route.ts,,false,false,false,false,false,unreviewed
-app/api/v1/contacts/[contactId]/route.ts,GET PUT DELETE,false,false,true,true,true,unreviewed
-app/api/v1/contacts/route.ts,GET POST,false,true,true,true,true,unreviewed
-app/api/v1/leads/[leadId]/route.ts,GET PUT DELETE,false,false,true,true,true,unreviewed
-app/api/v1/leads/route.ts,GET POST,false,true,true,true,true,unreviewed
+app/api/v1/contacts/[contactId]/route.ts,GET PUT DELETE,false,false,true,true,true,third_cycle_scope_change_pending_ci
+app/api/v1/contacts/route.ts,GET POST,false,true,true,true,true,third_cycle_scope_change_pending_ci
+app/api/v1/leads/[leadId]/route.ts,GET PUT DELETE,false,false,true,true,true,third_cycle_scope_change_pending_ci
+app/api/v1/leads/route.ts,GET POST,false,true,true,true,true,third_cycle_scope_change_pending_ci
 app/api/v1/messages/[messageId]/route.ts,GET,false,false,true,true,false,unreviewed
 app/api/v1/messages/inbound/route.ts,POST,false,true,true,true,true,unreviewed
 app/api/v1/messages/route.ts,GET POST,false,false,true,true,true,unreviewed
 app/api/v1/messages/threads/[threadId]/route.ts,GET,false,false,true,true,false,unreviewed
-app/api/v1/opportunities/[opportunityId]/route.ts,GET PUT,false,false,true,true,true,unreviewed
+app/api/v1/opportunities/[opportunityId]/route.ts,GET PUT,false,false,true,true,true,third_cycle_scope_change_pending_ci
 app/api/v1/opportunities/route.ts,GET POST,false,false,true,true,false,unreviewed
-app/api/v1/tasks/[taskId]/route.ts,GET PUT,false,false,true,true,true,unreviewed
+app/api/v1/tasks/[taskId]/route.ts,GET PUT,false,false,true,true,true,third_cycle_scope_change_pending_ci
 app/api/v1/tasks/route.ts,GET POST,false,false,true,true,false,unreviewed
 app/api/varuni/analyze/route.ts,POST,true,false,true,true,false,unreviewed
 app/api/varuni/route.ts,POST,true,true,true,true,true,unreviewed

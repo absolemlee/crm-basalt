@@ -9,6 +9,8 @@ import bcrypt from "bcryptjs";
 import { comparePassword } from "@/lib/password-utils";
 import { newUserNotify } from "./new-user-notify";
 import { logActivityInternal } from "@/actions/audit";
+import { canonicalEmail, currentSessionMatches, oauthMaySignIn, SESSION_MAX_AGE_SECONDS } from "@/lib/session-policy";
+import { isObjectId } from "@/lib/tenant-policy";
 
 function getGoogleCredentials(): { clientId: string; clientSecret: string } {
   const clientId = process.env.GOOGLE_ID;
@@ -28,7 +30,7 @@ export const authOptions: NextAuthOptions = {
   secret: process.env.JWT_SECRET,
   session: {
     strategy: "jwt",
-    maxAge: 8 * 60 * 60, // SOC2: 8-hour session cap
+    maxAge: SESSION_MAX_AGE_SECONDS, // Also enforced against original login time.
     updateAge: 60 * 60, // Refresh token every hour
   },
 
@@ -154,15 +156,13 @@ export const authOptions: NextAuthOptions = {
   events: {
     // Update lastLoginAt only on sign-in to avoid concurrent session-triggered writes
     async signIn({ user }: any) {
-      if (!user?.id) return;
+      const email = canonicalEmail(user?.email);
+      if (!email) return;
       try {
-        await prismadb.users.update({
-          where: { id: user.id },
-          data: { lastLoginAt: new Date() },
-        });
-
-        // Log the login activity
-        await logActivityInternal(user.id, "LOGIN_SUCCESS", "Auth", "User logged in successfully", user.team_id);
+        const local = await prismadb.users.findUnique({ where: { email }, select: { id: true, team_id: true, userStatus: true } });
+        if (!local || local.userStatus !== "ACTIVE") return;
+        await prismadb.users.update({ where: { id: local.id }, data: { lastLoginAt: new Date() } });
+        await logActivityInternal(local.id, "LOGIN_SUCCESS", "Auth", "User logged in successfully", local.team_id);
       } catch (_err) {
         // swallow to avoid deadlocks during concurrent sign-ins
         console.error("Error in signIn event:", _err);
@@ -170,111 +170,91 @@ export const authOptions: NextAuthOptions = {
     },
   },
   callbacks: {
-    async jwt({ token, user }: any) {
-      if (user) {
-        token.id = user.id;
-        token.session_version = (user as any).session_version;
+    async signIn({ user, account, profile }: any) {
+      if (account?.provider === "credentials") return !!isObjectId(user?.id);
+      const email = canonicalEmail(user?.email);
+      if (!email || account?.type !== "oauth") return false;
+
+      // Google provides a verified-email claim. GitHub's standard provider may
+      // return an unverified address, so independently check the verified primary.
+      let verified = account.provider === "google" && profile?.email_verified === true &&
+        canonicalEmail(profile.email) === email;
+      if (account.provider === "github" && typeof account.access_token === "string") {
+        try {
+          const response = await fetch("https://api.github.com/user/emails", {
+            headers: { Authorization: `Bearer ${account.access_token}`, Accept: "application/vnd.github+json" },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (response.ok) {
+            const addresses = await response.json();
+            verified = Array.isArray(addresses) && addresses.some((address: any) =>
+              address.primary === true && address.verified === true && canonicalEmail(address.email) === email);
+          }
+        } catch { return false; }
       }
+      // Azure's mutable email claim is not a verified local identity binding.
+      // Keep it fail-closed until subject-based account linking is implemented.
+      if (!verified) return false;
+      let local = await prismadb.users.findUnique({ where: { email } });
+      if (!local) {
+        if (process.env.ALLOW_OPEN_REGISTRATION !== "true") return false;
+        local = await prismadb.users.create({
+          data: { email, name: user.name, avatar: user.image, is_admin: false, is_account_admin: false, userStatus: "ACTIVE" },
+        });
+      }
+      return oauthMaySignIn(local);
+    },
+    async jwt({ token, user, account }: any) {
+      if (user) {
+        const email = canonicalEmail(user.email);
+        if (!email) throw new Error("Session identity missing");
+        const local = await prismadb.users.findUnique({ where: { email }, select: {
+          id: true, email: true, userStatus: true, session_version: true, mfaEnabled: true, mustChangePassword: true,
+        } });
+        if (!local || local.userStatus !== "ACTIVE" ||
+          (account?.provider === "credentials" ? user.id !== local.id : !oauthMaySignIn(local)) ||
+          !Number.isSafeInteger(local.session_version) || local.session_version < 1) throw new Error("Session identity invalid");
+        token.id = local.id;
+        token.email = local.email;
+        token.session_version = local.session_version;
+        token.uocIssuedAt = Math.floor(Date.now() / 1000);
+      }
+      // Never renew an original-issued-at or revocation version from an
+      // already-issued credential. Missing historical token claims invalidate.
       return token;
     },
-    //TODO: fix this any
     async session({ token, session }: any) {
-      // Guard against missing token data to avoid runtime errors and JWT session failures
-      if (!token?.email) {
-        return session;
-      }
-
-      // Normalize email for stable lookups and consistent storage
-      const tokenEmail =
-        typeof token?.email === "string" ? token.email.toLowerCase() : token?.email;
-
-      const user = await prismadb.users.findFirst({
-        where: {
-          email: tokenEmail,
-        },
-        include: {
-          assigned_team: {
-            include: {
-              assigned_plan: true,
-            },
-          },
-        },
+      // Bind every authenticated request to a stable database ID and exact
+      // revocation version, not a mutable email or provider profile ID.
+      if (!isObjectId(token?.id)) throw new Error("Session invalid");
+      const user = await prismadb.users.findUnique({
+        where: { id: token.id },
+        include: { assigned_team: { include: { assigned_plan: true } } },
       });
+      if (!currentSessionMatches(token, user)) throw new Error("Session invalid");
 
-      if (!user) {
-        try {
-          const newUser = await prismadb.users.create({
-            data: {
-              email: tokenEmail,
-              name: token.name,
-              avatar: token.picture,
-              is_admin: false,
-              is_account_admin: false,
-              lastLoginAt: new Date(),
-              userStatus:
-                process.env.ALLOW_OPEN_REGISTRATION === "true"
-                  ? "ACTIVE"
-                  : "PENDING",
-            },
-          });
-
-          //Put new created user data in session
-          session.user.id = newUser.id;
-          session.user.name = newUser.name;
-          session.user.email = newUser.email;
-          session.user.avatar = newUser.avatar;
-          session.user.image = newUser.avatar;
-          session.user.isAdmin = false;
-          session.user.userLanguage = newUser.userLanguage;
-          session.user.userStatus = newUser.userStatus;
-          session.user.lastLoginAt = newUser.lastLoginAt;
-          session.user.team_id = newUser.team_id;
-          session.user.team_role = newUser.team_role;
-          session.user.mustChangePassword = newUser.mustChangePassword;
-          return session;
-        } catch (error) {
-          console.error("[auth.session] users.create error:", error);
-          return session;
-        }
-      } else {
-        // SOC2 CC6.1 Check session version to instantly invalidate stale/compromised JWTs
-        if (
-          user.session_version && 
-          token.session_version && 
-          user.session_version !== token.session_version
-        ) {
-          session.error = "SessionInvalidated";
-          return session;
-        }
-
-        // User already exists in localDB, put user data in session
-        session.user.id = user.id;
-        session.user.name = user.name;
-        session.user.email = user.email;
-        session.user.avatar = user.avatar;
-        session.user.image = user.avatar;
-        session.user.isAdmin = user.is_admin;
-        session.user.userLanguage = user.userLanguage;
-        session.user.userStatus = user.userStatus;
-        session.user.lastLoginAt = user.lastLoginAt;
-        session.user.team_id = user.team_id;
-        session.user.team_role = user.team_role;
-        session.user.mustChangePassword = user.mustChangePassword;
-        session.user.termsAccepted = typeof (user as any).termsAccepted === "boolean" ? (user as any).termsAccepted : false;
-        session.user.assigned_team = user.assigned_team;
-
-        // Fetch role and permissions if available
-        if (user.roleId) {
-          const role = await prismadb.role.findUnique({
-            where: { id: user.roleId },
-          });
-          if (role) {
-            session.user.role = role.name;
-            session.user.permissions = role.permissions;
-          }
+      session.user.id = user.id;
+      session.user.name = user.name;
+      session.user.email = user.email;
+      session.user.avatar = user.avatar;
+      session.user.image = user.avatar;
+      session.user.isAdmin = user.is_admin;
+      session.user.is_account_admin = user.is_account_admin;
+      session.user.userLanguage = user.userLanguage;
+      session.user.userStatus = user.userStatus;
+      session.user.lastLoginAt = user.lastLoginAt;
+      session.user.team_id = user.team_id;
+      session.user.team_role = user.team_role;
+      session.user.mustChangePassword = user.mustChangePassword;
+      session.user.termsAccepted = typeof user.termsAccepted === "boolean" ? user.termsAccepted : false;
+      session.user.assigned_team = user.assigned_team;
+      if (user.roleId) {
+        const role = await prismadb.role.findUnique({ where: { id: user.roleId } });
+        if (role) {
+          session.user.role = role.name;
+          session.user.permissions = role.permissions;
         }
       }
-
       return session;
     },
   },

@@ -39,7 +39,7 @@ export async function PUT(
 
         const body = await req.json();
         const updated = await prismadb.tasks.update({
-            where: { id: taskId },
+            where: { id: taskId, team_id: auth!.tenantId },
             data: {
                 ...(body.title !== undefined && { title: body.title }),
                 ...(body.description !== undefined && { description: body.description }),

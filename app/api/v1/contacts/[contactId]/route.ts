@@ -48,7 +48,7 @@ export async function PUT(
         const body = await req.json();
 
         const updated = await prismadb.crm_Contacts.update({
-            where: { id: contactId },
+            where: { id: contactId, team_id: auth!.tenantId },
             data: {
                 ...(body.first_name !== undefined && { first_name: body.first_name }),
                 ...(body.last_name !== undefined && { last_name: body.last_name }),
@@ -97,7 +97,7 @@ export async function DELETE(
         if (!existing) return apiError("NOT_FOUND", "Contact not found", 404);
 
         await prismadb.crm_Contacts.update({
-            where: { id: contactId },
+            where: { id: contactId, team_id: auth!.tenantId },
             data: { status: false },
         });
 
