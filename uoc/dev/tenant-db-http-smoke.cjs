@@ -42,6 +42,7 @@ async function main(){
 
  // Existing invoice route uses a unique ID query without a tenant predicate;
  // this verifies that the actual shared session extension supplies the bound.
+ assert.equal((await member.req('/api/invoice/refetch',{method:"POST"})).status,403);
  assert.equal((await admin.req('/api/invoice/'+ownInvoice.id)).status,200);
  assert.equal((await admin.req('/api/invoice/'+foreignInvoice.id)).status,404);
  assert.equal((await admin.req('/api/invoice/'+foreignInvoice.id,{method:"DELETE"})).status,404);

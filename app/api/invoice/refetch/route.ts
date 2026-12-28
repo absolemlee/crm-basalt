@@ -17,7 +17,8 @@ export async function POST(req: Request) {
         }
 
         const teamInfo = await getCurrentUserTeamId();
-        const teamId = teamInfo?.teamId;
+        if (!teamInfo?.teamId || !teamInfo.isAdmin) return new NextResponse("Forbidden", { status: 403 });
+        const teamId = teamInfo.teamId;
 
         // Look for recent documents (last 7 days to be safe)
         const cutoff = new Date();
