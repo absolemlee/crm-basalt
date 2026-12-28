@@ -257,19 +257,8 @@ export default function FirstContactWizard({ isOpen, onClose, leadIds, leadData,
   const [savingDraft, setSavingDraft] = useState(false);
   const [loadingDraft, setLoadingDraft] = useState(false);
 
-  // Generate a stable 24-char hex string as a fallback pool ID for drafts
-  const fallbackPoolId = React.useMemo(() => {
-    if (poolId) return poolId;
-    if (!leadIds || leadIds.length === 0) return null;
-    const str = leadIds.slice().sort().join("_");
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      hash = ((hash << 5) - hash) + str.charCodeAt(i);
-      hash |= 0;
-    }
-    const hex = Math.abs(hash).toString(16).padStart(8, "0");
-    return (hex + hex + hex).slice(0, 24);
-  }, [poolId, leadIds]);
+  // Drafts must belong to a real authorized lead pool.
+  const fallbackPoolId = poolId || null;
 
   // Check for existing draft on open
   useEffect(() => {
@@ -659,7 +648,7 @@ export default function FirstContactWizard({ isOpen, onClose, leadIds, leadData,
       const summary = `\nBatch Context:\n- Pool: ${poolId || "(n/a)"}\n- Leads selected: ${leadIds.length}\n- IDs: ${leadIds.slice(0, 12).join(", ")} ${leadIds.length>12?"…":""}\n- Use stored resources & signature; include tracking pixel.\n`;
       setDefaultPrompt([base, summary].join("\n"));
       setAiOverrideActive(false);
-      toast.success("Default prompt populated. You can edit it or use AI Generate.");
+      toast.success("Default prompt populated. You can edit it or build a local template.");
     } catch (e: any) {
       toast.error(e?.message || "Failed to build batch prompt");
     } finally {
@@ -674,8 +663,7 @@ export default function FirstContactWizard({ isOpen, onClose, leadIds, leadData,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          listContext: listContext || null,
-          leadCount: leadIds.length,
+          poolId: poolId || undefined,
           brandId: selectedBrandId || undefined,
           senderName: senderOverrideEnabled && senderOverrideName?.trim() ? senderOverrideName.trim() : undefined,
           senderTitle: senderOverrideEnabled && senderOverrideTitle?.trim() ? senderOverrideTitle.trim() : undefined,
@@ -685,7 +673,7 @@ export default function FirstContactWizard({ isOpen, onClose, leadIds, leadData,
       const { prompt } = await res.json();
       setPromptOverride(prompt);
       setAiOverrideActive(true);
-      toast.success("AI prompt generated from your brand & list context!");
+      toast.success("Local prompt template prepared for review (AI provider not activated).");
     } catch (e: any) {
       toast.error(e?.message || "Failed to generate AI prompt");
     } finally {
@@ -1372,7 +1360,7 @@ export default function FirstContactWizard({ isOpen, onClose, leadIds, leadData,
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button size="sm" onClick={aiGeneratePrompt} disabled={aiGenerating} className="bg-purple-600 hover:bg-purple-700 text-white">
-                      {aiGenerating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating...</> : <><Sparkles className="w-4 h-4 mr-2" /> AI Generate Prompt</>}
+                      {aiGenerating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating...</> : <><Sparkles className="w-4 h-4 mr-2" /> Build Local Prompt</>}
                     </Button>
                     <Button size="sm" variant="secondary" onClick={generateBatchPrompt} disabled={loadingPrompt}>Use Template</Button>
                     <span className="text-xs text-muted-foreground">AI uses your brand identity & list context.</span>
@@ -1459,7 +1447,7 @@ export default function FirstContactWizard({ isOpen, onClose, leadIds, leadData,
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button size="sm" onClick={aiGeneratePrompt} disabled={aiGenerating} className="bg-purple-600 hover:bg-purple-700 text-white">
-                    {aiGenerating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating...</> : <><Sparkles className="w-4 h-4 mr-2" /> AI Generate Prompt</>}
+                    {aiGenerating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating...</> : <><Sparkles className="w-4 h-4 mr-2" /> Build Local Prompt</>}
                   </Button>
                   <Button size="sm" variant="secondary" onClick={generateBatchPrompt} disabled={loadingPrompt}>Use Template</Button>
                   <span className="text-xs text-muted-foreground">AI uses your brand identity & list context.</span>

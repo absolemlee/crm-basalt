@@ -213,15 +213,15 @@ export default function PromptGeneratorPanel({ embedded = false, showSoftphone =
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          projectName, projectContext, projectNotes,
-          leadName, leadTitle, leadCompany, leadEmail, leadPhone,
+          leadId: selectedLeadId || undefined,
+          brandId: selectedBrandId || undefined,
           roleKey, customRoleName, roleNotes, language
         })
       });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
       setPrompt(data.prompt);
-      toast.success('AI Prompt generated successfully');
+      toast.success('Local voice prompt template prepared for review');
     } catch (e: any) {
       toast.error(e?.message || 'Failed to generate AI prompt');
     } finally {
@@ -403,7 +403,7 @@ export default function PromptGeneratorPanel({ embedded = false, showSoftphone =
           <div className="flex gap-2 w-full sm:w-auto flex-col sm:flex-row">
             <Button onClick={handleGenerate} variant="secondary" className="w-full sm:w-auto">Use Form Info</Button>
             <Button onClick={handleAIGenerate} disabled={aiGenerating} className="w-full sm:w-auto bg-purple-600 hover:bg-purple-700 text-white">
-              {aiGenerating ? "Generating..." : "AI Generate Strategy"}
+              {aiGenerating ? "Generating..." : "Build Local Strategy"}
             </Button>
           </div>
 

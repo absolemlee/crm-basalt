@@ -15,10 +15,10 @@ app/api/admin/usage/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/admin/users/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
 app/api/agents/deal/approve/route.ts,POST,true,false,false,false,false,second_cycle_ci_passed
 app/api/agents/deal/process/route.ts,POST,true,true,true,true,true,second_cycle_ci_passed
-app/api/ai/enhance-email/route.ts,POST,true,false,true,true,true,unreviewed
-app/api/ai/generate-outreach-prompt/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/ai/enhance-email/route.ts,POST,true,false,true,true,true,cycle34-candidate
+app/api/ai/generate-outreach-prompt/route.ts,POST,true,false,true,true,true,cycle34-candidate
 app/api/ai/generate-text/route.ts,POST,true,false,true,true,true,unreviewed
-app/api/ai/generate-voice-prompt/route.ts,POST,true,false,true,false,false,unreviewed
+app/api/ai/generate-voice-prompt/route.ts,POST,true,false,true,false,false,cycle34-candidate
 app/api/ai/huggingface/models/route.ts,GET,false,false,false,false,false,unreviewed
 app/api/ai/score/route.ts,POST,true,false,true,false,false,unreviewed
 app/api/ai/scrape-brand/route.ts,POST,true,false,true,true,true,cycle33-candidate
@@ -94,7 +94,7 @@ app/api/crm/leads/[leadId]/activities/route.ts,GET,true,false,false,true,true,un
 app/api/crm/leads/[leadId]/activities/transcript/route.ts,POST,true,false,false,true,true,fourth_cycle_scope_change_pending_ci
 app/api/crm/leads/[leadId]/notes/route.ts,GET POST,true,false,false,true,true,fourth_cycle_scope_change_pending_ci
 app/api/crm/leads/[leadId]/route.ts,DELETE,false,false,true,true,true,candidate-26-retention-voice
-app/api/crm/leads/[leadId]/voice-prompt/route.ts,POST,false,false,true,true,true,fourth_cycle_scope_change_pending_ci
+app/api/crm/leads/[leadId]/voice-prompt/route.ts,POST,false,false,true,true,true,cycle34-candidate
 app/api/crm/leads/autogen/control/[jobId]/route.ts,POST,true,false,false,true,true,unreviewed
 app/api/crm/leads/autogen/jobs/route.ts,GET,true,false,true,true,false,unreviewed
 app/api/crm/leads/autogen/route.ts,POST GET,true,false,true,true,true,unreviewed
@@ -132,8 +132,8 @@ app/api/crm/opportunity/[opportunityId]/route.ts,PUT DELETE,false,false,true,tru
 app/api/crm/opportunity/route.ts,POST PUT GET,true,true,true,true,true,unreviewed
 app/api/crm/outreach/[campaignId]/ab-variants/route.ts,GET POST,true,false,false,true,true,unreviewed
 app/api/crm/outreach/[campaignId]/linkedin/route.ts,GET POST PUT,true,false,false,false,false,unreviewed
-app/api/crm/prompt/generate/route.ts,POST,true,false,true,true,false,unreviewed
-app/api/crm/prompt/push/route.ts,POST,true,false,false,true,true,unreviewed
+app/api/crm/prompt/generate/route.ts,POST,true,false,true,true,false,cycle34-candidate
+app/api/crm/prompt/push/route.ts,POST,true,false,false,true,true,cycle34-candidate
 app/api/crm/quotes/[quoteId]/send-email/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/routing/presence/route.ts,POST GET,true,true,true,true,true,unreviewed
 app/api/crm/routing/route-case/route.ts,POST,true,true,true,true,true,unreviewed
@@ -229,8 +229,8 @@ app/api/outreach/call/initiate/route.ts,POST,true,false,false,true,true,candidat
 app/api/outreach/call/status/[contactId]/route.ts,GET,true,false,false,true,true,candidate-26-retention-voice
 app/api/outreach/call/stop/[contactId]/route.ts,POST,true,false,false,true,true,candidate-28-voice-dispatch
 app/api/outreach/close/[leadId]/route.ts,POST,true,false,false,true,true,unreviewed
-app/api/outreach/drafts/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
-app/api/outreach/enhance/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/outreach/drafts/route.ts,GET POST DELETE,true,false,false,true,true,cycle34-candidate
+app/api/outreach/enhance/route.ts,POST,true,false,false,false,false,cycle34-candidate
 app/api/outreach/followup/[leadId]/route.ts,POST,true,true,true,true,true,outbound-delivery-candidate
 app/api/outreach/icon/route.ts,GET,false,false,false,false,false,unreviewed
 app/api/outreach/meeting/[leadId]/route.ts,GET,true,false,false,true,true,unreviewed
@@ -238,7 +238,7 @@ app/api/outreach/open/[token]/route.ts,GET,false,false,false,true,true,direct-me
 app/api/outreach/preview/email/[leadId]/route.ts,POST,true,true,true,true,true,candidate-30-preview-boundary
 app/api/outreach/preview/sms/[leadId]/route.ts,POST,true,false,true,true,true,candidate-30-preview-boundary
 app/api/outreach/preview/template/route.ts,POST,true,true,false,true,true,candidate-30-preview-boundary
-app/api/outreach/prompt/compose/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/outreach/prompt/compose/route.ts,POST,true,true,true,true,true,cycle34-candidate
 app/api/outreach/reply/route.ts,POST,false,true,true,true,true,inbound-security-candidate
 app/api/outreach/reset/[leadId]/route.ts,POST,true,false,false,true,true,fourth_cycle_scope_change_pending_ci
 app/api/outreach/reset-pool/[poolId]/route.ts,POST,true,false,false,true,true,unreviewed
@@ -257,7 +257,7 @@ app/api/portal/recipient/route.ts,GET POST DELETE,true,false,false,true,true,can
 app/api/portal/route.ts,GET POST,true,false,false,true,true,candidate-29-portal-boundary
 app/api/portal/send-notification/route.ts,POST,true,false,false,true,true,candidate-29-portal-boundary
 app/api/portals/check-slug/route.ts,GET,true,false,false,true,false,unreviewed
-app/api/profile/outreach-prompt/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/profile/outreach-prompt/route.ts,GET POST,true,false,false,true,true,cycle34-candidate
 app/api/profile/resources/route.ts,GET POST,true,false,false,true,true,cycle33-candidate
 app/api/profile/signature/route.ts,GET POST,true,true,false,true,true,cycle33-candidate
 app/api/profile/signature/sync/route.ts,POST,true,true,false,false,true,cycle33-candidate

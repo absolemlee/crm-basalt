@@ -86,7 +86,7 @@ You are a senior SDR on a live sales call for BasaltCRM.
     } catch { }
   }
 
-  // Powerhouse Prompt (Azure OpenAI + auto context from Lead/Project/Activities)
+  // Local prompt template from authorized lead/project context
   async function generatePowerPrompt() {
     if (!leadId) { setError("No leadId for context"); setTimeout(() => setError(null), 2500); return; }
     try {

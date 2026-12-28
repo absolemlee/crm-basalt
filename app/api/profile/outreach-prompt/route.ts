@@ -1,69 +1,12 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prismadb } from "@/lib/prisma";
-import { systemLogger } from "@/lib/logger";
-
-/**
- * GET/POST /api/profile/outreach-prompt
- * GET: returns user's outreach_prompt_default (text) and outreach_prompt_updated_at
- * POST: body { promptText: string } - saves user's default outreach prompt
- */
-
-export async function GET() {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return new NextResponse("Unauthorized", { status: 401 });
-
-    const user = await prismadb.users.findUnique({
-      where: { id: session.user.id },
-      select: {
-        outreach_prompt_default: true,
-        outreach_prompt_updated_at: true,
-      },
-    });
-
-    return NextResponse.json(
-      {
-        promptText: user?.outreach_prompt_default || "",
-        updatedAt: user?.outreach_prompt_updated_at || null,
-      },
-      { status: 200 }
-    );
-  } catch (error) {
-     
-    systemLogger.error("[PROFILE_PROMPT_GET]", error);
-    return new NextResponse("Internal Error", { status: 500 });
-  }
-}
-
-export async function POST(req: Request) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return new NextResponse("Unauthorized", { status: 401 });
-
-    const payload = await req.json().catch(() => ({}));
-    const promptTextRaw = (payload?.promptText ?? "").toString();
-
-    if (!promptTextRaw || promptTextRaw.trim().length === 0) {
-      return new NextResponse("promptText is required", { status: 400 });
-    }
-
-    // Truncate extremely long prompt to prevent abuse
-    const promptText = promptTextRaw.length > 50000 ? promptTextRaw.slice(0, 50000) : promptTextRaw;
-
-    await prismadb.users.update({
-      where: { id: session.user.id },
-      data: {
-        outreach_prompt_default: promptText,
-        outreach_prompt_updated_at: new Date() as any,
-      },
-    });
-
-    return NextResponse.json({ status: "ok" }, { status: 200 });
-  } catch (error) {
-     
-    systemLogger.error("[PROFILE_PROMPT_POST]", error);
-    return new NextResponse("Internal Error", { status: 500 });
-  }
-}
+import {prismadb} from "@/lib/prisma";
+import {actor,body,reply,boundaryError} from "@/lib/brand-boundary";
+import {confirmActor,problem,type DB} from "@/lib/campaign-policy";
+import {draftText} from "@/lib/prompt-boundary";
+export async function GET(req:Request){try{
+ const a=await actor(req,false),u=await prismadb.users.findFirst({where:{id:a.userId,team_id:a.teamId},select:{outreach_prompt_default:true,outreach_prompt_updated_at:true}});
+ if(!u)return problem(404,"Account unavailable");await confirmActor(prismadb,a);return reply({promptText:u.outreach_prompt_default?.slice(0,50000)||"",updatedAt:u.outreach_prompt_updated_at});
+}catch(e){return boundaryError(e);}}
+export async function POST(req:Request){try{
+ const a=await actor(req),b=await body(req),promptText=draftText(b.promptText,50000);
+ await prismadb.$transaction(async(db:DB)=>{await confirmActor(db,a);const r=await db.users.updateMany({where:{id:a.userId,team_id:a.teamId,session_version:a.version},data:{outreach_prompt_default:promptText,outreach_prompt_updated_at:new Date()}});if(r.count!==1)return problem(409,"Account changed");await db.systemActivity.create({data:{team_id:a.teamId,userId:a.userId,resource:a.userId,action:"OUTREACH_PROMPT_SAVED"}});});return reply({status:"ok"});
+}catch(e){return boundaryError(e);}}

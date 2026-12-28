@@ -642,7 +642,8 @@ model crm_Outreach_Drafts {
   user_id   String   @db.ObjectId
   pool_id   String   @db.ObjectId
   name      String   @default("Untitled Draft")
-  state     Json     // full wizard state snapshot
+  state     Json     // bounded wizard state snapshot
+  uocTeamId String? @db.ObjectId
   createdAt DateTime @default(now()) @db.Date
   updatedAt DateTime @updatedAt @db.Date
 
