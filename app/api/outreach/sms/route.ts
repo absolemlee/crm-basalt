@@ -270,6 +270,7 @@ export async function POST(req: Request) {
           teamEumIdentity,
         });
         const msgId = sendRes.results[toNumber]?.messageId;
+        if (!msgId) throw new Error("SMS delivery receipt unavailable");
 
         // Persist activity
         await prismadb.crm_Lead_Activities.create({
@@ -288,7 +289,7 @@ export async function POST(req: Request) {
             } as any,
           },
         });
-        await ensureContactForLead(lead.id).catch(() => {});
+        if (!testMode) await ensureContactForLead(lead.id).catch(() => {});
 
         results.push({
           leadId: lead.id,

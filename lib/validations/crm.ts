@@ -14,7 +14,7 @@ export const leadSchema = z.object({
   social_facebook: z.string().max(255).optional().nullable(),
   social_linkedin: z.string().max(255).optional().nullable(),
   assigned_to: z.string().length(24, "Invalid user ID").optional().nullable(),
-  accountIDs: z.array(z.string().length(24)).optional(),
+  accountIDs: z.union([z.string().regex(/^[a-f0-9]{24}$/i),z.array(z.string().regex(/^[a-f0-9]{24}$/i)).max(1)]).optional().nullable(),
   project: z.string().max(200).optional().nullable(),
 });
 

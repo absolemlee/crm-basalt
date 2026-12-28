@@ -1,5 +1,6 @@
 // Internal service only; callers authenticate browser session or cron before fetching mail.
 import { Prisma } from "@prisma/client";
+import { conversionId } from "@/lib/lead-identity";
 import { prismadb } from "@/lib/prisma";
 import { canonicalEmail } from "@/lib/session-policy";
 import { contactMutationScope, isObjectId, isTenantManager, leadScope, normalizedTeamRole } from "@/lib/tenant-policy";
@@ -65,8 +66,10 @@ async function syncContact(db: DB, actor: MailboxActor, leadId: string) {
     const lead = await db.crm_Leads.findFirst({ where: { id: leadId, ...leadScope(actor) } });
     if (!lead) throw new Error("Lead authorization changed");
     const tag = "leadId:" + lead.id;
-    const existing = await db.crm_Contacts.findMany({ where: { ...contactMutationScope(actor), tags: { has: tag } }, take: 2 });
-    if (existing.length > 1) return;
+    const candidates = await db.crm_Contacts.findMany({where:{team_id:actor.teamId,tags:{has:tag}},select:{id:true},take:2});
+    if (candidates.length > 1) return;
+    const existing = candidates.length ? await db.crm_Contacts.findMany({ where: { id:candidates[0].id,...contactMutationScope(actor), tags: { has: tag } }, take: 2 }) : [];
+    if (candidates.length && !existing.length) return;
     const account = await scopedAccount(db, actor, lead.accountsIDs);
     const assignee = lead.assigned_to && await db.users.findFirst({ where: { id: lead.assigned_to, team_id: actor.teamId, userStatus: "ACTIVE" }, select: { id: true } });
     const pools = await db.crm_Lead_Pools_Leads.findMany({ where: { lead: lead.id, assigned_pool: { is: { team_id: actor.teamId } } }, select: { assigned_pool: { select: { name: true } } } });
@@ -74,14 +77,14 @@ async function syncContact(db: DB, actor: MailboxActor, leadId: string) {
     const tags = Array.from(new Set([...(existing[0]?.tags || []), tag, ...pools.flatMap(p => p.assigned_pool?.name ? ["lead_pool:" + p.assigned_pool.name] : []), ...(board ? ["project:" + board.title, "projectId:" + board.id] : [])]));
     const info = { first_name: lead.firstName || undefined, last_name: lead.lastName || "Unknown", email: lead.email || undefined,
         mobile_phone: lead.phone || undefined, position: lead.jobTitle || undefined, description: lead.description || undefined,
-        accountsIDs: account?.id ?? undefined, tags };
+        accountsIDs: account?.id ?? undefined, tags, ...(lead.opt_out?{opt_out:true}:{}) };
     let contactId: string;
     if (existing.length) {
         const changed = await db.crm_Contacts.updateMany({ where: { id: existing[0].id, ...contactMutationScope(actor) }, data: info });
         if (changed.count !== 1) throw new Error("Contact authorization changed");
         contactId = existing[0].id;
     } else {
-        contactId = (await db.crm_Contacts.create({ data: { ...info, v: 1, team_id: actor.teamId, assigned_to: assignee ? assignee.id : actor.userId,
+        contactId = (await db.crm_Contacts.create({ data: { ...info, id:conversionId("contact",actor.teamId,lead.id), v: 1, team_id: actor.teamId, assigned_to: assignee ? assignee.id : actor.userId,
             created_by: actor.userId, createdBy: actor.userId, type: "Prospect" }, select: { id: true } })).id;
     }
     await db.crm_Lead_Activities.create({ data: { lead: lead.id, user: actor.userId, type: existing.length ? "contact_synced" : "contact_created", metadata: { contactId } } });
