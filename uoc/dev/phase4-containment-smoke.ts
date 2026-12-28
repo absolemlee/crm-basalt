@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { interpretModelActions } from "../../lib/agents/deal-policy";
+const valid = JSON.stringify([{actionType:"MOVE_STAGE",payload:{stage:"ACTIVE"},reasoning:"synthetic"}]);
+assert.equal(interpretModelActions(valid).length,1);
+assert.throws(()=>interpretModelActions("prefix "+valid));
+assert.throws(()=>interpretModelActions(valid+" suffix"));
+assert.throws(()=>interpretModelActions(JSON.stringify([{actionType:"MOVE_STAGE",payload:{stage:"INVALID"},reasoning:"synthetic"}])));
+const deal=readFileSync("lib/agents/deal-agent.ts","utf8");
+assert.ok(deal.includes("interpretModelActions(rawResponse)"));
+assert.ok(deal.includes("rawResponse.length > 100000"));
+const engine=readFileSync("lib/workflow/engine.ts","utf8");
+const resume=engine.split("export async function resumeWorkflowExecution")[1].split("// ── Node Execution")[0];
+assert.ok(resume.includes("updateMany"));
+assert.ok(resume.includes("scheduled_at: execution.scheduled_at"));
+assert.ok(resume.includes("ExecutionStatus.FAILED"));
+assert.ok(!resume.includes("await runWorkflowEngine("));
+console.log("Phase 4 containment: parser behavior and static resume guards passed");
