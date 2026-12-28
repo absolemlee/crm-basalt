@@ -46,6 +46,7 @@ jobs:
           printf 'UOC_TOTP_ACTIVE_KEY=ci-current\n' >> uoc/dev/.env.dev
           printf 'UOC_TOTP_KEYS={"ci-current":"%s","ci-old":"%s"}\n' "$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')" "$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')" >> uoc/dev/.env.dev
           printf 'UOC_TOTP_ALLOW_LEGACY=true\n' >> uoc/dev/.env.dev
+          printf '%s\n' 'UOC_STORAGE_MAP={"111111111111111111111111":{"endpoint":"https://storage-a.example.invalid","bucket":"isolated-a","region":"test-region","accessKeyId":"synthetic-a","secretAccessKey":"synthetic-not-real-a","dailyBytes":1024}}' >> uoc/dev/.env.dev
           cat > uoc/dev/compose.ci.yaml <<'YAML'
           services:
             app:
@@ -239,6 +240,11 @@ jobs:
         if: steps.portalboundary.outcome == 'success'
         continue-on-error: true
         run: docker compose exec -T app node --import tsx uoc/dev/outreach-preview-smoke.cjs
+      - name: Private storage and upload authorization regression
+        id: storageboundary
+        if: steps.previewboundary.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node --import tsx uoc/dev/private-storage-smoke.cjs
       - name: Security and acceptance gate
         if: always()
         env:
@@ -272,16 +278,17 @@ jobs:
           VOICEDISPATCH: ${{ steps.voicedispatch.outcome }}
           PORTALBOUNDARY: ${{ steps.portalboundary.outcome }}
           PREVIEWBOUNDARY: ${{ steps.previewboundary.outcome }}
+          STORAGEBOUNDARY: ${{ steps.storageboundary.outcome }}
         run: |
           node - <<'NODE'
           const fs=require('node:fs');
           fs.mkdirSync('/tmp/uoc-consolidated',{recursive:true});
           function audit(n){try{return JSON.parse(fs.readFileSync('/tmp/uoc-consolidated/'+n+'.json','utf8')).metadata.vulnerabilities||null}catch{return null}}
           const a=audit('after'), p=audit('after-production');
-          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,mailboxoauth:process.env.MAILBOXOAUTH,inbound:process.env.INBOUND,outbound:process.env.OUTBOUND,manual:process.env.MANUAL,campaignmanifest:process.env.CAMPAIGNMANIFEST,leadconversion:process.env.LEADCONVERSION,directmessaging:process.env.DIRECTMESSAGING,voiceboundary:process.env.VOICEBOUNDARY,smsdispatch:process.env.SMSDISPATCH,voicedispatch:process.env.VOICEDISPATCH,portalboundary:process.env.PORTALBOUNDARY,previewboundary:process.env.PREVIEWBOUNDARY,audit:a,productionAudit:p};
+          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,mailboxoauth:process.env.MAILBOXOAUTH,inbound:process.env.INBOUND,outbound:process.env.OUTBOUND,manual:process.env.MANUAL,campaignmanifest:process.env.CAMPAIGNMANIFEST,leadconversion:process.env.LEADCONVERSION,directmessaging:process.env.DIRECTMESSAGING,voiceboundary:process.env.VOICEBOUNDARY,smsdispatch:process.env.SMSDISPATCH,voicedispatch:process.env.VOICEDISPATCH,portalboundary:process.env.PORTALBOUNDARY,previewboundary:process.env.PREVIEWBOUNDARY,storageboundary:process.env.STORAGEBOUNDARY,audit:a,productionAudit:p};
           fs.writeFileSync('/tmp/uoc-consolidated/acceptance.json',JSON.stringify(result,null,2));
           console.log('Acceptance:',JSON.stringify(result));
-          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox,result.mailboxoauth,result.inbound,result.outbound,result.manual,result.campaignmanifest,result.leadconversion,result.directmessaging,result.voiceboundary,result.smsdispatch,result.voicedispatch,result.portalboundary,result.previewboundary].some(x=>x!=='success'))process.exit(1);
+          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox,result.mailboxoauth,result.inbound,result.outbound,result.manual,result.campaignmanifest,result.leadconversion,result.directmessaging,result.voiceboundary,result.smsdispatch,result.voicedispatch,result.portalboundary,result.previewboundary,result.storageboundary].some(x=>x!=='success'))process.exit(1);
           NODE
       - uses: actions/upload-artifact@v4
         if: always()

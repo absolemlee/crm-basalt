@@ -1,52 +1,11 @@
-import { authOptions } from "@/lib/auth";
-import { prismadb } from "@/lib/prisma";
-
-import { getServerSession } from "next-auth";
-import { NextResponse } from "next/server";
-import { systemLogger } from "@/lib/logger";
-
-export async function DELETE(req: Request, props: { params: Promise<{ documentId: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    return new NextResponse("Unauthenticated", { status: 401 });
-  }
-
-  try {
-    if (!params.documentId)
-      return new NextResponse("Document ID not found", { status: 404 });
-
-    const document = await prismadb.documents.findMany({
-      where: {
-        id: params.documentId,
-      },
-    });
-
-    if (!document) {
-      return new NextResponse("Document in DB not found", { status: 404 });
-    }
-
-    //console.log(document[0].key, "document to delete");
-
-    const deletedDocument = await prismadb.documents.delete({
-      where: {
-        id: params.documentId,
-      },
-    });
-
-    console.log("Document deleted:", deletedDocument);
-
-    // If it's a stored file, delete from storage too; otherwise skip (link-only docs)
-    const key = (document[0] as any)?.key as string | undefined;
-    if (key) {
-      const { deleteBlobIfConfigured } = await import("@/lib/s3-blob");
-      await deleteBlobIfConfigured(key);
-    }
-
-    return NextResponse.json("deletedDocument");
-  } catch (error) {
-    systemLogger.error("[Document_DELETE]", error);
-    return new NextResponse("Initial error", { status: 500 });
-  }
+import {browserCampaignActor,campaignError,problem} from "@/lib/campaign-policy";
+import {prismadb} from "@/lib/prisma";
+import {isObjectId} from "@/lib/tenant-policy";
+export async function DELETE(req:Request,{params}:{params:Promise<{documentId:string}>}){
+ try{
+    const a=await browserCampaignActor(req),{documentId}=await params;
+    if(!isObjectId(documentId))return problem(400,"Invalid document");
+    if(!await prismadb.documents.findFirst({where:{id:documentId,team_id:a.teamId,...(a.isAdmin?{}:{OR:[{created_by_user:a.userId},{createdBy:a.userId},{assigned_user:a.userId}]})},select:{id:true}}))return problem(404,"Document unavailable");
+    return problem(409,"Document retention-safe removal requires review");
+ }catch(e){return campaignError(e);}
 }

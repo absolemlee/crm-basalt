@@ -5317,3 +5317,29 @@ model VoiceProviderReceipt {
   teamId     String @db.ObjectId
   attemptKey String @unique
 }
+
+// UOC private storage registry: only verified server-generated keys are readable.
+model UocStoredAsset {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  teamId      String   @db.ObjectId
+  ownerId     String   @db.ObjectId
+  objectKey   String   @unique
+  namespace   String
+  purpose     String
+  state       String
+  mime        String
+  bytes       Int
+  digest      String
+  name        String
+  documentId  String?  @db.ObjectId
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([teamId, ownerId, state])
+}
+model UocStorageDay {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  teamId String @db.ObjectId
+  day    String
+  bytes  Int
+  @@unique([teamId, day])
+}
