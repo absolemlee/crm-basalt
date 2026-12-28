@@ -39,15 +39,19 @@ async function eligible(db: DB, scope: Scope): Promise<Delivery | null> {
     const lead = item.lead ? await db.crm_Leads.findFirst({ where: { id: item.lead, ...leadScope(actor) } }) : null;
     const contact = item.contact_id ? await db.crm_Contacts.findFirst({ where: { id: item.contact_id, ...contactMutationScope(actor) } }) : null;
     if ((item.lead && !lead) || (item.contact_id && !contact) || (!lead && !contact)) return null;
+    for (const accountId of [lead?.accountsIDs, contact?.accountsIDs]) {
+        if (accountId && (!await db.crm_Accounts.findFirst({where:{id:accountId,team_id:actor.teamId},select:{id:true}}) ||
+            (item.account_id && item.account_id !== accountId))) return null;
+    }
     if (lead && (lead.opt_out || !emailAllowed(lead.email_status) || banned.has(lead.outreach_status || "") || lead.outreach_meeting_booked_at)) return null;
     if (contact && (contact.opt_out || contact.email_unsubscribed || !emailAllowed(contact.email_status) || contact.status === false)) return null;
     const recipient = canonicalEmail(lead?.email || contact?.email);
-    if (!recipient || (lead && contact && canonicalEmail(contact.email) !== recipient) ||
+    if (!recipient || !/^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(recipient) || (lead && contact && canonicalEmail(contact.email) !== recipient) ||
         (item.candidate_email && canonicalEmail(item.candidate_email) !== recipient)) return null;
     // An opt-out in another matching record in this tenant suppresses delivery too.
-    const suppressed = await db.crm_Contacts.count({ where: { team_id: actor.teamId, email: recipient,
+    const suppressed = await db.crm_Contacts.count({ where: { team_id: actor.teamId, email: { equals: recipient, mode: "insensitive" },
         OR: [{ opt_out: true }, { email_unsubscribed: true }, { email_status: { in: ["bounced","complained","unsubscribed","invalid","blocked"] } }] } });
-    if (suppressed || await db.crm_Leads.count({ where: { team_id: actor.teamId, email: recipient, OR: [
+    if (suppressed || await db.crm_Leads.count({ where: { team_id: actor.teamId, email: { equals: recipient, mode: "insensitive" }, OR: [
         { opt_out: true }, { outreach_status: "UNSUBSCRIBED" }, { email_status: { in: ["bounced","complained","unsubscribed","invalid","blocked"] } }] } })) return null;
     const delayHours = campaign.followup_delay_hours ?? 72, max = campaign.followup_max_count ?? 2;
     if (kind === "followup") {
@@ -95,7 +99,11 @@ async function finalize(d: Delivery, messageId: string) {
             { status: "SENT", sentAt: new Date(), message_id: messageId, error_message: null } :
             { followup_count: { increment: 1 }, next_followup_at: new Date(Date.now()+d.delayHours*3600000) } });
         if (updated.count !== 1) throw new Error("Delivery state changed");
-        if (d.leadId) await db.crm_Leads.updateMany({ where: { id: d.leadId, ...leadScope(d.scope.actor), email: current.recipient },
+        if (d.scope.kind === "initial") {
+            const counted = await db.crm_Outreach_Campaigns.updateMany({where:{id:d.campaignId,team_id:d.scope.actor.teamId},data:{emails_sent:{increment:1}}});
+            if(counted.count !== 1) throw new Error("Campaign changed");
+        }
+        if (d.leadId) await db.crm_Leads.updateMany({ where: { id: d.leadId, ...leadScope(d.scope.actor), email: {equals: current.recipient, mode:"insensitive"} },
             data: d.scope.kind === "initial" ? { outreach_status: "SENT", outreach_sent_at: new Date() } : { outreach_followup_sent_at: new Date() } });
         await db.crm_Lead_Activities.create({ data: { lead: d.leadId, contact: d.contactId, user: d.scope.actor.userId, type: d.scope.kind === "initial" ? "EMAIL_SENT" : "followup_sent",
             direction: "OUTBOUND", channel: "EMAIL", metadata: { campaignId: d.campaignId, messageId, deliverySequence: d.sequence } } });
@@ -141,7 +149,7 @@ export async function dispatchDelivery(scope: Scope, dependencies: Dependencies 
         if (!await dependencies.quota(d)) { await markReview(d); return { status: "review" as const }; }
         const content = addUnsubscribe(d, await dependencies.generate(d));
         const current = await eligible(prismadb, scope);
-        if (!current || current.recipient !== d.recipient || current.sequence !== d.sequence || current.unsubscribeToken !== d.unsubscribeToken) throw new Error("Delivery authorization changed");
+        if (!current || current.recipient !== d.recipient || current.sequence !== d.sequence || current.unsubscribeToken !== d.unsubscribeToken || (scope.kind === "initial" && (current.subject !== d.subject || current.text !== d.text || current.html !== d.html))) throw new Error("Delivery authorization changed");
         const messageId = (await dependencies.transport(d, content))?.replace(/[<>]/g,"").trim();
         if (!messageId) throw new Error("Delivery not confirmed");
         await finalize(d, messageId);

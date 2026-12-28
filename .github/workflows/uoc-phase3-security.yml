@@ -194,6 +194,11 @@ jobs:
         if: steps.inbound.outcome == 'success'
         continue-on-error: true
         run: docker compose exec -T app node --import tsx uoc/dev/outbound-delivery-smoke.ts
+      - name: Manual outreach staging and shared delivery regression
+        id: manual
+        if: steps.outbound.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node --import tsx uoc/dev/manual-outreach-smoke.cjs
       - name: Security and acceptance gate
         if: always()
         env:
@@ -218,16 +223,17 @@ jobs:
           MAILBOXOAUTH: ${{ steps.mailboxoauth.outcome }}
           INBOUND: ${{ steps.inbound.outcome }}
           OUTBOUND: ${{ steps.outbound.outcome }}
+          MANUAL: ${{ steps.manual.outcome }}
         run: |
           node - <<'NODE'
           const fs=require('node:fs');
           fs.mkdirSync('/tmp/uoc-consolidated',{recursive:true});
           function audit(n){try{return JSON.parse(fs.readFileSync('/tmp/uoc-consolidated/'+n+'.json','utf8')).metadata.vulnerabilities||null}catch{return null}}
           const a=audit('after'), p=audit('after-production');
-          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,mailboxoauth:process.env.MAILBOXOAUTH,inbound:process.env.INBOUND,outbound:process.env.OUTBOUND,audit:a,productionAudit:p};
+          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,mailboxoauth:process.env.MAILBOXOAUTH,inbound:process.env.INBOUND,outbound:process.env.OUTBOUND,manual:process.env.MANUAL,audit:a,productionAudit:p};
           fs.writeFileSync('/tmp/uoc-consolidated/acceptance.json',JSON.stringify(result,null,2));
           console.log('Acceptance:',JSON.stringify(result));
-          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox,result.mailboxoauth,result.inbound,result.outbound].some(x=>x!=='success'))process.exit(1);
+          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox,result.mailboxoauth,result.inbound,result.outbound,result.manual].some(x=>x!=='success'))process.exit(1);
           NODE
       - uses: actions/upload-artifact@v4
         if: always()

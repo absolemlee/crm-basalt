@@ -358,7 +358,7 @@ export default function CampaignDetailPage() {
 
                 if (sendRes.ok) {
                     const resJson = await sendRes.json();
-                    sentCount += resJson.sent || chunk.length;
+                    sentCount += Number(resJson.sent ?? 0);
                     
                     const progressState = { current: sentCount, total: missingLeads.length };
                     setRepairProgress(prev => ({ ...prev, current: sentCount }));
@@ -367,9 +367,9 @@ export default function CampaignDetailPage() {
                     if (resJson.results && resJson.results.length > 0) {
                         const lastResult = resJson.results[resJson.results.length - 1];
                         if (lastResult.status === "sent") {
-                            streamMessage = `Generation [OK]. Delivered payload to: ${lastResult.to} (${sentCount}/${missingLeads.length})`;
+                            streamMessage = `Generation [OK]. Delivered payload to: ${lastResult.to || lastResult.leadId} (${sentCount}/${missingLeads.length})`;
                         } else {
-                            streamMessage = `Bypass: ${lastResult.to} - ${lastResult.reason}`;
+                            streamMessage = `Bypass: ${lastResult.to || lastResult.leadId} - ${lastResult.reason}`;
                         }
                     }
                     
