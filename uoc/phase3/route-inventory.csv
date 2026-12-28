@@ -374,14 +374,14 @@ app/api/user/showcase-badge/route.ts,POST,true,false,false,true,true,unreviewed
 app/api/user/verify-email/route.ts,GET POST PUT,true,false,false,true,true,cycle35-candidate
 app/api/users/[userId]/department/route.ts,PUT,true,false,true,true,true,unreviewed
 app/api/users/[userId]/modules/route.ts,GET PUT,true,false,false,true,true,unreviewed
-app/api/v1/accounts/[accountId]/route.ts,GET PUT DELETE,false,false,true,true,true,third_cycle_gate_passed_scope_change
-app/api/v1/accounts/route.ts,GET POST,false,true,true,true,true,third_cycle_gate_passed_scope_change
+app/api/v1/accounts/[accountId]/route.ts,GET PUT DELETE,false,false,true,true,true,cycle38_candidate_record_projection_mutation
+app/api/v1/accounts/route.ts,GET POST,false,true,true,true,true,cycle38_candidate_record_projection_mutation
 app/api/v1/agent/catalog/route.ts,GET,false,false,false,true,false,unreviewed
 app/api/v1/agent/purchase/[sku]/route.ts,GET POST,false,false,false,false,false,cycle35-retired-denial-candidate
-app/api/v1/contacts/[contactId]/route.ts,GET PUT DELETE,false,false,true,true,true,third_cycle_gate_passed_scope_change
-app/api/v1/contacts/route.ts,GET POST,false,true,true,true,true,third_cycle_gate_passed_scope_change
-app/api/v1/leads/[leadId]/route.ts,GET PUT DELETE,false,false,true,true,true,third_cycle_gate_passed_scope_change
-app/api/v1/leads/route.ts,GET POST,false,true,true,true,true,third_cycle_gate_passed_scope_change
+app/api/v1/contacts/[contactId]/route.ts,GET PUT DELETE,false,false,true,true,true,cycle38_candidate_record_projection_mutation
+app/api/v1/contacts/route.ts,GET POST,false,true,true,true,true,cycle38_candidate_record_projection_mutation
+app/api/v1/leads/[leadId]/route.ts,GET PUT DELETE,false,false,true,true,true,cycle38_candidate_record_projection_mutation
+app/api/v1/leads/route.ts,GET POST,false,true,true,true,true,cycle38_candidate_record_projection_mutation
 app/api/v1/messages/[messageId]/route.ts,GET,false,false,true,true,false,cycle37-candidate
 app/api/v1/messages/inbound/route.ts,POST,false,true,true,true,true,cycle37-candidate
 app/api/v1/messages/route.ts,GET POST,false,false,true,true,true,cycle37-candidate
