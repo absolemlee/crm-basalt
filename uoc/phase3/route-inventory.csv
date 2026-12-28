@@ -101,14 +101,14 @@ app/api/crm/leads/autogen/jobs/route.ts,GET,true,false,true,true,false,unreviewe
 app/api/crm/leads/autogen/route.ts,POST GET,true,false,true,true,true,unreviewed
 app/api/crm/leads/autogen/run/[jobId]/route.ts,POST,true,false,false,true,true,unreviewed
 app/api/crm/leads/autogen/status/[jobId]/route.ts,GET,true,false,false,true,true,unreviewed
-app/api/crm/leads/brand/[leadId]/route.ts,GET,true,true,false,true,true,unreviewed
+app/api/crm/leads/brand/[leadId]/route.ts,GET,true,true,false,true,true,cycle43-project-relations-candidate
 app/api/crm/leads/create-lead-from-web/route.ts,POST,false,false,false,true,false,cycle36-candidate
 app/api/crm/leads/eligibility/route.ts,POST,true,false,false,true,false,unreviewed
 app/api/crm/leads/list/route.ts,GET POST,true,false,true,true,false,first_cycle_ci_passed
 app/api/crm/leads/parse-icp/route.ts,POST,true,false,false,false,false,unreviewed
-app/api/crm/leads/pools/[poolId]/assign-button-set/route.ts,PATCH,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/assign-button-set/route.ts,PATCH,true,false,true,true,true,cycle43-project-relations-candidate
 app/api/crm/leads/pools/[poolId]/assign-member/route.ts,POST DELETE GET,true,false,true,true,true,unreviewed
-app/api/crm/leads/pools/[poolId]/assign-project/route.ts,PATCH,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/assign-project/route.ts,PATCH,true,false,true,true,true,cycle43-project-relations-candidate
 app/api/crm/leads/pools/[poolId]/assign/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/leads/pools/[poolId]/candidates/route.ts,GET,true,false,false,true,true,unreviewed
 app/api/crm/leads/pools/[poolId]/email-blast/route.ts,POST,true,false,false,true,false,unreviewed
@@ -269,14 +269,14 @@ app/api/profile/signature/sync/route.ts,POST,true,true,false,false,true,cycle33-
 app/api/profile/updateProfilePhoto/route.ts,PUT,true,false,false,true,true,unreviewed
 app/api/profile/upload-photo/route.ts,POST,true,false,false,true,true,candidate-31-private-storage
 app/api/projects/[projectId]/brand/route.ts,PATCH GET,true,true,false,true,true,cycle41_candidate_project_management
-app/api/projects/[projectId]/button-sets/[setId]/duplicate/route.ts,POST,true,false,false,true,true,unreviewed
-app/api/projects/[projectId]/button-sets/[setId]/route.ts,PATCH,true,false,false,true,true,unreviewed
-app/api/projects/[projectId]/button-sets/route.ts,GET POST,true,false,false,true,true,unreviewed
+app/api/projects/[projectId]/button-sets/[setId]/duplicate/route.ts,POST,true,false,false,true,true,cycle43-project-relations-candidate
+app/api/projects/[projectId]/button-sets/[setId]/route.ts,PATCH,true,false,false,true,true,cycle43-project-relations-candidate
+app/api/projects/[projectId]/button-sets/route.ts,GET POST,true,false,false,true,true,cycle43-project-relations-candidate
 app/api/projects/[projectId]/documents/route.ts,GET POST,true,false,false,true,true,candidate-32-project-document
 app/api/projects/[projectId]/members/[memberId]/route.ts,DELETE,true,false,false,true,true,cycle41_candidate_project_management
 app/api/projects/[projectId]/members/route.ts,GET POST,true,false,true,true,true,cycle41_candidate_project_management
-app/api/projects/[projectId]/opportunities/[opportunityId]/link-task/route.ts,POST DELETE,true,false,false,true,true,unreviewed
-app/api/projects/[projectId]/opportunities/route.ts,GET POST,true,false,true,true,true,unreviewed
+app/api/projects/[projectId]/opportunities/[opportunityId]/link-task/route.ts,POST DELETE,true,false,false,true,true,cycle43-project-relations-candidate
+app/api/projects/[projectId]/opportunities/route.ts,GET POST,true,false,true,true,true,cycle43-project-relations-candidate
 app/api/projects/[projectId]/route.ts,DELETE,true,true,true,true,true,cycle41_candidate_project_management
 app/api/projects/[projectId]/summary/route.ts,GET,true,true,false,true,true,cycle41_candidate_project_management
 app/api/projects/[projectId]/unwatch/route.ts,POST,true,true,false,true,true,cycle41_candidate_project_management

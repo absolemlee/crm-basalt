@@ -27,6 +27,10 @@ export async function canReadLinkedFile(db:DB,a:MailboxActor,doc:Documents,asset
 // Caller holds a transaction. Registry ownership and manifest are validated again, never client associations.
 export async function linkDocumentTx(db:DB,a:MailboxActor,projectId:string,documentId:string){
     await confirmActor(db,a);await projectAccess(db,a,projectId,true);
+    const board=await db.boards.findFirst({where:{id:projectId,team_id:a.teamId,status:{not:"ARCHIVED"}},select:{id:true,status:true,updatedAt:true}});
+    if(!board)return problem(404,"Project unavailable");
+    const touched=await db.boards.updateMany({where:{id:board.id,team_id:a.teamId,status:board.status,updatedAt:board.updatedAt},data:{updatedBy:a.userId,updatedAt:new Date()}});
+    if(touched.count!==1)return problem(409,"Project changed");
     if(!isObjectId(documentId))return problem(400,"Invalid document");
     const doc=await db.documents.findFirst({where:{id:documentId,status:"ACTIVE",...ownerDocScope(a)}});
     if(!doc)return problem(404,"Document unavailable");
