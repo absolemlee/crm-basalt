@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {authorizeSyntheticCapability as auth,validateSyntheticOutput} from "../../lib/agents/uoc-capability-policy";
+const a="111111111111111111111111",u="222222222222222222222222",t="333333333333333333333333",r="444444444444444444444444";
+const now=new Date("2026-12-28T00:00:00Z");
+const agent={id:a,owner_id:u,home_team_id:t,kind:"PERSONAL",status:"ACTIVE",revision:1};
+const req={agent_id:a,actor_id:u,team_id:t,resource_id:r,capability:"synthetic.echo",version:1,input:{text:"hello"}};
+const g={agent_id:a,actor_id:u,team_id:t,resource_id:r,capability:req.capability,version:1,agent_revision:1,revoked_at:null,expires_at:new Date("2027-01-01")};
+assert.deepEqual(auth(req,agent,[g],true,now),{text:"hello"});
+for(const bad of [{...req,team_id:u},{...req,actor_id:t},{...req,resource_id:t},{...req,version:2},{...req,capability:"unknown"},{...req,input:{text:"hello",extra:true}}])assert.throws(()=>auth(bad,agent,[g],true,now));
+for(const bad of [{...g,revoked_at:now},{...g,expires_at:now},{...g,agent_revision:0}])assert.throws(()=>auth(req,agent,[bad],true,now));
+assert.throws(()=>auth(req,{...agent,status:"DISABLED"},[g],true,now));
+assert.throws(()=>auth(req,agent,[g],false,now));
+assert.throws(()=>auth(req,agent,[],true,now));
+assert.throws(()=>validateSyntheticOutput({text:"hello",status:"EXECUTED"}));
+assert.deepEqual(validateSyntheticOutput({text:"hello"}),{text:"hello"});
+console.log("Phase 4 identity/grant/capability policy fixtures passed");
