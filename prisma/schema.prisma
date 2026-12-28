@@ -1130,6 +1130,7 @@ model Tasks {
 }
 
 model crm_Accounts_Tasks {
+  uocArchivedAt DateTime? @db.Date
   id            String          @id @default(auto()) @map("_id") @db.ObjectId
   v             Int             @map("__v")
   content       String?
@@ -1157,6 +1158,7 @@ model crm_Accounts_Tasks {
 }
 
 model tasksComments {
+  uocTaskKind String?
   id                             String              @id @default(auto()) @map("_id") @db.ObjectId
   v                              Int                 @map("__v")
   comment                        String
@@ -5424,4 +5426,17 @@ model UocPasswordReset {
   state          String
   receipt        String?
   @@index([expiresAt])
+}
+
+model UocCrmTaskDocumentLink {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  teamId String @db.ObjectId
+  accountId String @db.ObjectId
+  taskId String @db.ObjectId
+  documentId String @db.ObjectId
+  assetId String @db.ObjectId
+  createdBy String @db.ObjectId
+  createdAt DateTime @default(now())
+  @@unique([taskId,documentId])
+  @@index([teamId,documentId])
 }

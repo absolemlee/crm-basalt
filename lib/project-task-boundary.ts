@@ -112,10 +112,10 @@ export async function reorderTasks(req:Request,a:MailboxActor){
 }
 export async function addTaskComment(req:Request,a:MailboxActor,id:unknown){
  const body=await boundedJson(req),comment=text(body.comment,4000);if(Object.keys(body).some(k=>k!=="comment"))return problem(400,"Unsupported comment field");
- return projectResponse(await prismadb.$transaction(async(db:DB)=>{await confirmActor(db,a);const {t,b}=await taskAccess(db,a,id,true);if(b)await boardTouch(db,a,b);const c=await db.tasksComments.create({data:{v:0,task:t.id,user:a.userId,comment}});await audit(db,a,t.id,"PROJECT_TASK_COMMENT_CREATED");return {id:c.id,comment,createdAt:c.createdAt};}));
+ return projectResponse(await prismadb.$transaction(async(db:DB)=>{await confirmActor(db,a);const {t,b}=await taskAccess(db,a,id,true);if(b)await boardTouch(db,a,b);const c=await db.tasksComments.create({data:{v:0,task:t.id,user:a.userId,comment,uocTaskKind:"PROJECT"}});await audit(db,a,t.id,"PROJECT_TASK_COMMENT_CREATED");return {id:c.id,comment,createdAt:c.createdAt};}));
 }
 export async function taskComments(a:MailboxActor,id:unknown){
- const {t}=await taskAccess(prismadb,a,id),rows=await prismadb.tasksComments.findMany({where:{task:t.id},take:200,orderBy:{createdAt:"desc"}}),out=[];
+ const {t}=await taskAccess(prismadb,a,id),rows=await prismadb.tasksComments.findMany({where:{task:t.id,uocTaskKind:"PROJECT"},take:200,orderBy:{createdAt:"desc"}}),out=[];
  for(const c of rows){if(!c.user||c.assigned_crm_account_task)continue;const u=await prismadb.users.findFirst({where:{id:c.user,team_id:a.teamId},select:{id:true,name:true}});if(u)out.push({id:c.id,comment:plain(c.comment,4000),createdAt:c.createdAt,assigned_user:{id:u.id,name:plain(u.name,128),avatar:null}});}
  await confirmActor(prismadb,a);return out;
 }

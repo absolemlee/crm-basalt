@@ -2,8 +2,8 @@ import React from "react";
 import moment from "moment";
 
 import { getDocuments } from "@/actions/documents/get-documents";
-import { getTaskComments } from "@/actions/projects/get-task-comments";
-import { getTaskDocuments } from "@/actions/projects/get-task-documents";
+import {notFound} from "next/navigation";
+
 
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -12,7 +12,7 @@ import { TeamConversations } from "./components/team-conversation";
 import { TaskDataTable } from "./components/data-table";
 import { columns } from "./components/columns";
 import { columnsTask } from "./components/columns-task";
-import { getCrMTask } from "@/actions/crm/account/get-task";
+import { getCrMTask,getCrmTaskComments,getCrmTaskDocuments } from "@/actions/crm/account/get-task";
 import { LearnLink } from "@/components/ui/LearnLink";
 
 type TaskPageProps = {
@@ -25,10 +25,11 @@ const CRMTaskPage = async (props: TaskPageProps) => {
   const params = await props.params;
   const { taskId } = params;
   const task: any = await getCrMTask(taskId);
-  const taskDocuments: any = await getTaskDocuments(taskId);
+  if (!task) notFound();
+  const taskDocuments: any = await getCrmTaskDocuments(taskId);
   const documents: any = await getDocuments();
   //Info: This is the same as the one in the CRM task page
-  const comments: any = await getTaskComments(taskId);
+  const comments: any = await getCrmTaskComments(taskId);
 
   return (
     <div className="flex flex-col md:flex-row w-full px-2 space-x-2 ">

@@ -45,15 +45,15 @@ export function DataTableRowActions<TData>({
         },
       });
       toast({
-        title: "Task deleted",
-        description: "Task deleted successfully",
+        title: "Task archived",
+        description: "Task archived; records retained",
       });
     } catch (error) {
       console.log(error);
       toast({
         variant: "destructive",
-        title: "Task deleted",
-        description: "Something went wrong, during deleting task",
+        title: "Archive failed",
+        description: "Something went wrong, during archiving task",
       });
       setIsLoading(false);
       setOpen(false);
@@ -70,6 +70,8 @@ export function DataTableRowActions<TData>({
         isOpen={open}
         onClose={() => setOpen(false)}
         onConfirm={onDelete}
+        title="Archive task?"
+        description="The task, comments and linked documents will be retained."
         loading={isLoading}
       />
       <DropdownMenu>
@@ -105,7 +107,7 @@ export function DataTableRowActions<TData>({
         </DropdownMenuSub> */}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setOpen(true)}>
-            Delete
+            Archive
             <DropdownMenuShortcut>⌘⌫</DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuContent>

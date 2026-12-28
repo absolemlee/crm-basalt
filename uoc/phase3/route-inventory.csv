@@ -65,7 +65,7 @@ app/api/contact/enterprise/route.ts,POST,false,false,false,false,false,cycle40_c
 app/api/contacts/[contactId]/convert-to-lead/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/account/[accountId]/outreach/route.ts,GET,true,false,false,true,true,fourth_cycle_scope_change_pending_ci
 app/api/crm/account/[accountId]/route.ts,DELETE,true,true,true,true,true,unreviewed
-app/api/crm/account/[accountId]/task/create/route.ts,POST,true,true,false,true,true,unreviewed
+app/api/crm/account/[accountId]/task/create/route.ts,POST,true,true,false,true,true,cycle44-crm-account-task-candidate
 app/api/crm/account/[accountId]/unwatch/route.ts,POST,true,true,false,true,true,fourth_cycle_scope_change_pending_ci
 app/api/crm/account/[accountId]/watch/route.ts,POST,true,true,false,true,true,fourth_cycle_scope_change_pending_ci
 app/api/crm/account/crm-data/route.ts,GET,true,true,false,true,false,unreviewed
@@ -139,8 +139,10 @@ app/api/crm/quotes/[quoteId]/send-email/route.ts,POST,true,false,true,true,true,
 app/api/crm/routing/presence/route.ts,POST GET,true,true,true,true,true,unreviewed
 app/api/crm/routing/route-case/route.ts,POST,true,true,true,true,true,unreviewed
 app/api/crm/sla/route.ts,POST GET PUT,true,true,true,true,true,unreviewed
-app/api/crm/tasks/addCommentToTask/[taskId]/route.ts,POST,true,true,false,true,true,unreviewed
-app/api/crm/tasks/route.ts,DELETE,true,true,true,true,true,unreviewed
+app/api/crm/tasks/[taskId]/documents/route.ts,GET POST DELETE,false,false,false,false,false,cycle44-crm-account-task-candidate
+app/api/crm/tasks/[taskId]/route.ts,GET,false,false,false,false,false,cycle44-crm-account-task-candidate
+app/api/crm/tasks/addCommentToTask/[taskId]/route.ts,POST,true,true,false,true,true,cycle44-crm-account-task-candidate
+app/api/crm/tasks/route.ts,GET DELETE,true,true,true,true,true,cycle44-crm-account-task-candidate
 app/api/crm/verify-optin/route.ts,GET,false,false,false,true,true,cycle36-candidate
 app/api/crm/workflows/share-diagram/route.ts,POST,true,true,false,false,false,unreviewed
 app/api/cron/auto-followup/route.ts,GET,false,true,true,true,true,outbound-delivery-candidate
