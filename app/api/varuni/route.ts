@@ -763,26 +763,7 @@ function buildCrmTools(teamId: string, userId: string) {
                 search: z.string().optional().describe("Search by form name"),
                 status: z.enum(["DRAFT", "ACTIVE", "PAUSED", "ARCHIVED"]).optional(),
             }),
-            execute: async ({ search, status }: any) => {
-                const where: any = { team_id: teamId };
-                if (status) where.status = status;
-                if (search) {
-                    where.name = { contains: search, mode: "insensitive" };
-                }
-                const forms = await prismadb.form.findMany({
-                    where,
-                    orderBy: { createdAt: "desc" },
-                    select: {
-                        id: true, name: true, description: true, slug: true, status: true,
-                        visibility: true, submission_behavior: true,
-                        submission_count: true, view_count: true, createdAt: true,
-                        fields: {
-                            select: { name: true, label: true, field_type: true, is_required: true }
-                        }
-                    }
-                });
-                return { results: forms, count: forms.length };
-            },
+            execute: async () => ({ results: [], count: 0, message: "Form context requires verified tenant AI access." }),
         }),
 
         // ═══════════════════════════════════════════════════════════════

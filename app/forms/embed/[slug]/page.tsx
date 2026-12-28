@@ -100,7 +100,7 @@ export default function PublicFormPage() {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    form_id: form.id,
+                    form_slug: slug,
                     data: formData
                 })
             });

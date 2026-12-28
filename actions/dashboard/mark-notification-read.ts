@@ -1,5 +1,7 @@
 "use server";
 
+import { managedSubmission } from "@/lib/form-boundary";
+import { confirmActor, type DB } from "@/lib/campaign-policy";
 import { prismadb } from "@/lib/prisma";
 import { mailboxBrowserActor } from "@/lib/mailbox-connection";
 import { isObjectId,leadScope,contactMutationScope } from "@/lib/tenant-policy";
@@ -48,10 +50,7 @@ export const markNotificationRead = async (id: string, type: 'message' | 'form' 
             }
         } else if (type === 'form') {
             if(!isObjectId(id))return {success:false,error:"Invalid submission"};
-            await (prismadb as any).formSubmission.updateMany({
-                where: { id,team_id:teamId,form:{is:{OR:[{visibility:"PUBLIC"},{created_by:userId}]}} },
-                data: { status: "VIEWED" }
-            });
+            await prismadb.$transaction(async(db:DB)=>{await confirmActor(db,actor);const {s,f}=await managedSubmission(db,actor,id,true);await db.formSubmission.updateMany({where:{id:s.id,team_id:teamId,form_id:f.id,status:"NEW",is_deleted:false},data:{status:"VIEWED"}});});
         } else if (type === 'email') {
             const email = await prismadb.crm_Emails.findFirst({
                 where: { message_id: id,user_id:userId,team_id:teamId }

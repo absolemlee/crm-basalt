@@ -1,47 +1,10 @@
-import { NextResponse } from "next/server";
-import { prismadb } from "@/lib/prisma";
-import { requireApiAuth } from "@/lib/api-auth-guard";
-import { systemLogger } from "@/lib/logger";
-
-export async function POST(
-    req: Request,
-    { params }: { params: Promise<{ formId: string }> }
-) {
-  // ── Auth guard ──
-  const session = await requireApiAuth();
-  if (session instanceof Response) return session;
-
-    try {
-        const { formId } = await params;
-
-        if (!formId) {
-            return new NextResponse("Form ID is required", { status: 400 });
-        }
-
-        // Get optional metadata from request
-        const body = await req.json().catch(() => ({}));
-        const { ip_address, user_agent, referer } = body;
-
-        // Transaction to increment count and create view record
-        await prismadb.$transaction([
-            prismadb.form.update({
-                where: { id: formId },
-                data: { view_count: { increment: 1 } }
-            }),
-            prismadb.formView.create({
-                data: {
-                    form_id: formId,
-                    ip_address: ip_address || null,
-                    user_agent: user_agent || null,
-                    referer: referer || null
-                }
-            })
-        ]);
-
-        return NextResponse.json({ success: true });
-
-    } catch (error) {
-        systemLogger.error("[FORM_VIEW_POST]", error);
-        return new NextResponse("Internal Error", { status: 500 });
-    }
-}
+import {prismadb} from "@/lib/prisma";
+import {reply,boundaryError} from "@/lib/brand-boundary";
+import {problem,type DB} from "@/lib/campaign-policy";
+import {publicForm} from "@/lib/form-boundary";
+import {securityRate} from "@/lib/password-reset";
+export async function POST(_req:Request,{params}:{params:Promise<{formId:string}>}){try{
+ const f=await publicForm(prismadb,(await params).formId,true);
+ if(!await securityRate("form-view",f.id,300,3600000))return problem(429,"View limit reached");
+ await prismadb.$transaction(async(db:DB)=>{await publicForm(db,f.id,true);const r=await db.form.updateMany({where:{id:f.id,team_id:f.team_id,status:"ACTIVE",visibility:"PUBLIC"},data:{view_count:{increment:1}}});if(r.count!==1)return problem(409,"Form changed");await db.formView.create({data:{form_id:f.id}});});return reply({success:true});
+}catch(e){return boundaryError(e);}}

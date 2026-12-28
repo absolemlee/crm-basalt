@@ -9,7 +9,9 @@ import { FormBuilderView } from "./components/FormBuilderView";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { mailboxBrowserActor } from "@/lib/mailbox-connection";
+import { listForms } from "@/lib/form-boundary";
+import { projectAccess } from "@/lib/project-document-policy";
 import { LearnLink } from "@/components/ui/LearnLink";
 
 const FormsPage = async () => {
@@ -19,45 +21,11 @@ const FormsPage = async () => {
         redirect("/");
     }
 
-    // Get team ID properly using the team-utils function
-    const teamInfo = await getCurrentUserTeamId();
-    const teamId = teamInfo?.teamId;
-
-    // Fetch existing forms
-    const forms = teamId ? await (prismadb as any).form.findMany({
-        where: { team_id: teamId },
-        include: {
-            fields: {
-                orderBy: { position: "asc" },
-            },
-            _count: {
-                select: { submissions: true },
-            },
-        },
-        orderBy: { createdAt: "desc" },
-    }) : [];
-
-    // Fetch projects (Boards) for form association - use same logic as getBoards action
-    const whereClause: any = {};
-    if (teamId && !teamInfo?.isGlobalAdmin) {
-        whereClause.team_id = teamId;
-    }
-
-    const projects = await prismadb.boards.findMany({
-        where: whereClause,
-        select: {
-            id: true,
-            title: true,
-        },
-        orderBy: { title: "asc" },
-    });
-
-    // Fetch team captcha configuration
-    // Fetch team captcha configuration
-    const teamCaptchaConfig = teamId ? await prismadb.teamCaptchaConfig.findUnique({
-        where: { team_id: teamId }
-    }) : null;
-
+    const a=await mailboxBrowserActor();if(!a)redirect("/");
+    const forms=await listForms(a);
+    const candidates=await prismadb.boards.findMany({where:{team_id:a.teamId},select:{id:true,title:true},take:100,orderBy:{title:"asc"}});
+    const projects=[];for(const p of candidates){try{await projectAccess(prismadb,a,p.id,true);projects.push(p);}catch{}}
+    const teamCaptchaConfig=null; // Do not serialize credentials; provider configuration pending verification.
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_URL || "https://yourdomain.com";
 
     return (
@@ -82,7 +50,7 @@ const FormsPage = async () => {
             </div>
             <Suspense fallback={<SuspenseLoading />}>
                 <FormBuilderView
-                    forms={forms}
+                    forms={forms as any}
                     projects={projects}
                     baseUrl={baseUrl}
                     currentUserId={session.user.id}

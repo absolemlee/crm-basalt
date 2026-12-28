@@ -1,33 +1,25 @@
 import { NextResponse } from "next/server";
 import { prismadb } from "@/lib/prisma";
 import { startOfMonth, subMonths, format, eachDayOfInterval, startOfDay, endOfDay, subDays } from "date-fns";
-import { requireApiAuth } from "@/lib/api-auth-guard";
+import { actor, boundaryError } from "@/lib/brand-boundary";
+import { managedForm } from "@/lib/form-boundary";
+import { confirmActor } from "@/lib/campaign-policy";
 import { systemLogger } from "@/lib/logger";
 
 export async function GET(
     req: Request,
     { params }: { params: Promise<{ formId: string }> }
 ) {
-  // ── Auth guard ──
-  const session = await requireApiAuth();
-  if (session instanceof Response) return session;
 
     try {
+        const a=await actor(req,false);
         const { formId } = await params;
 
         if (!formId) {
             return new NextResponse("Form ID is required", { status: 400 });
         }
 
-        // Get basic form stats
-        const form = await prismadb.form.findUnique({
-            where: { id: formId },
-            select: { view_count: true, submission_count: true }
-        });
-
-        if (!form) {
-            return new NextResponse("Form not found", { status: 404 });
-        }
+        const form=await managedForm(prismadb,a,formId);
 
         // Calculate conversion rate
         const conversionRate = form.view_count > 0
@@ -44,16 +36,16 @@ export async function GET(
                 form_id: formId,
                 viewedAt: { gte: startDate }
             },
-            select: { viewedAt: true }
+            take:10000,select: { viewedAt: true }
         });
 
         // Fetch submissions for the last 30 days
         const submissions = await prismadb.formSubmission.findMany({
             where: {
-                form_id: formId,
+                form_id: formId,team_id:a.teamId,
                 createdAt: { gte: startDate }
             },
-            select: { createdAt: true }
+            take:10000,select: { createdAt: true }
         });
 
         // Aggregate data by day
@@ -90,6 +82,7 @@ export async function GET(
             "Submissions": counts.submissions
         }));
 
+        await confirmActor(prismadb,a);await managedForm(prismadb,a,formId);
         return NextResponse.json({
             kpi: [
                 { title: "Total Views", metric: form.view_count, delta: "0", deltaType: "neutral" },
@@ -100,7 +93,6 @@ export async function GET(
         });
 
     } catch (error) {
-        systemLogger.error("[FORM_ANALYTICS_GET]", error);
-        return new NextResponse("Internal Error", { status: 500 });
+        return boundaryError(error);
     }
 }

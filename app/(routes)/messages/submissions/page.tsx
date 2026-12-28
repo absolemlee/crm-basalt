@@ -4,7 +4,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import Container from "../../components/ui/Container";
 import SuspenseLoading from "@/components/loadings/suspense";
-import { prismadb } from "@/lib/prisma";
+import { mailboxBrowserActor } from "@/lib/mailbox-connection";
+import { listForms,listSubmissions } from "@/lib/form-boundary";
 import { FormSubmissionsView } from "./components/FormSubmissionsView";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -17,58 +18,11 @@ const FormSubmissionsPage = async ({ params, searchParams }: { params: Promise<{
         redirect("/");
     }
 
-    const teamId = (session.user as any).team_id;
-    const userId = session.user.id;
-
-    const searchParamsObj = await searchParams;
-    const formFilter = typeof searchParamsObj.form === 'string' && searchParamsObj.form !== 'all' ? searchParamsObj.form : undefined;
-
-    // Fetch form submissions with form info
-    // Filter by visibility: PUBLIC forms show to all, PRIVATE forms only to creator
-    const submissions = teamId ? await (prismadb as any).formSubmission.findMany({
-        where: {
-            team_id: teamId,
-            ...(formFilter ? { form_id: formFilter } : {}),
-            form: {
-                OR: [
-                    { visibility: "PUBLIC" },
-                    { visibility: "PRIVATE", created_by: userId },
-                ],
-            },
-        },
-        include: {
-            form: {
-                select: {
-                    id: true,
-                    name: true,
-                    slug: true,
-                    visibility: true,
-                    created_by: true,
-                },
-            },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 100,
-    }) : [];
-
-    // Fetch forms for filter (only forms user can see submissions for)
-    const forms = teamId ? await (prismadb as any).form.findMany({
-        where: {
-            team_id: teamId,
-            OR: [
-                { visibility: "PUBLIC" },
-                { visibility: "PRIVATE", created_by: userId },
-            ],
-        },
-        select: {
-            id: true,
-            name: true,
-            slug: true,
-            visibility: true,
-        },
-        orderBy: { name: "asc" },
-    }) : [];
-
+    const a=await mailboxBrowserActor();if(!a)redirect("/");
+    const query=await searchParams;
+    const filter=typeof query.form==="string"&&query.form!=="all"?query.form:undefined;
+    const forms=await listForms(a);
+    const submissions=await listSubmissions(a,filter).catch(()=>[]);
     return (
         <Container
             title="Form Submissions"
@@ -84,8 +38,8 @@ const FormSubmissionsPage = async ({ params, searchParams }: { params: Promise<{
             </div>
             <Suspense fallback={<SuspenseLoading />}>
                 <FormSubmissionsView
-                    submissions={submissions}
-                    forms={forms}
+                    submissions={submissions as any}
+                    forms={forms.map(f=>({id:f.id,name:f.name,slug:f.slug}))}
                     initialFormId={typeof (await searchParams).form === 'string' ? (await searchParams).form as string : "all"}
                 />
             </Suspense>

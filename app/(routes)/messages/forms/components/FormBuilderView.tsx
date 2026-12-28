@@ -110,7 +110,7 @@ interface FormBuilderViewProps {
     currentUserId: string;
     teamCaptchaConfig?: {
         site_key: string;
-        secret_key: string;
+        secret_key?: string;
     } | null;
 }
 
@@ -752,7 +752,7 @@ ${hasCaptcha ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.
   form.enctype = "multipart/form-data"; // Enable file uploads
   form.style.cssText = "max-width:500px;font-family:" + theme.fontFamily + ";background:" + theme.backgroundColor + ";padding:24px;border-radius:" + theme.borderRadius + ";";
   
-  const fields = ${JSON.stringify(form.fields.filter(f => f.field_type !== "HIDDEN").map(f => ({
+  const fields = ${JSON.stringify(form.fields.filter(f => f.field_type !== "HIDDEN" && (f as any).is_visible !== false).map(f => ({
             name: f.name,
             label: f.label,
             type: f.field_type.toLowerCase(),
@@ -849,7 +849,7 @@ ${hasCaptcha ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.
     .then(function(r) { return r.json(); })
     .then(function(result) {
       if (result.success) {
-        form.innerHTML = "<p style='color:" + theme.primaryColor + ";font-weight:500;text-align:center;padding:20px;'>" + (result.message || "Thank you for your submission!") + "</p>";
+        const message = document.createElement("p"); message.textContent = result.message || "Thank you for your submission!"; form.replaceChildren(message);
         if (result.redirect_url) window.location.href = result.redirect_url;
       } else {
         alert(result.error || "Submission failed");

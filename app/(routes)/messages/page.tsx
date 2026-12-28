@@ -1,3 +1,5 @@
+import { listSubmissions } from "@/lib/form-boundary";
+import { mailboxBrowserActor as formActor } from "@/lib/mailbox-connection";
 import React, { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -406,29 +408,7 @@ const MessagesRoute = async () => {
     // Fetch form submissions (visible based on form visibility)
     let formSubmissions: any[] = [];
     try {
-        formSubmissions = await (prismadb as any).formSubmission?.findMany?.({
-            where: {
-                team_id: teamId,
-                form: {
-                    OR: [
-                        { visibility: "PUBLIC" },
-                        { visibility: "PRIVATE", created_by: session.user.id },
-                    ],
-                },
-            },
-            include: {
-                form: {
-                    select: {
-                        id: true,
-                        name: true,
-                        slug: true,
-                        project_id: true,
-                    },
-                },
-            },
-            orderBy: { createdAt: "desc" },
-            take: 100,
-        }) || [];
+        const a=await formActor();formSubmissions=a?await listSubmissions(a):[];
     } catch (e) {
         // Model might not exist yet, return empty
         formSubmissions = [];

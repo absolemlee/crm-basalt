@@ -1,5 +1,6 @@
 "use server";
 
+import { listSubmissions } from "@/lib/form-boundary";
 import { prismadb } from "@/lib/prisma";
 import { mailboxBrowserActor } from "@/lib/mailbox-connection";
 import { leadScope,contactMutationScope } from "@/lib/tenant-policy";
@@ -34,22 +35,7 @@ export const getUserMessages = async () => {
     // 2. Fetch New Form Submissions (Team-wide)
     let formSubmissions: any[] = [];
     if (teamId) {
-        formSubmissions = await (prismadb as any).formSubmission.findMany({
-            where: {
-                team_id: teamId,
-                status: "NEW",
-                form: {is:{OR:[{visibility:"PUBLIC"},{created_by:userId}]}}
-            },
-            include: {
-                form: {
-                    select: { name: true }
-                }
-            },
-            orderBy: {
-                createdAt: "desc",
-            },
-            take: 100
-        });
+        formSubmissions=(await listSubmissions(actor)).filter(s=>s.status==="NEW"&&!s.is_deleted);
     }
 
     // 3. Fetch Unread Inbound Emails (user's personal inbox + team-scoped outreach replies)
