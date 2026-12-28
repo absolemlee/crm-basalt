@@ -49,7 +49,7 @@ export function SupportInboxModal({ isOpen, onClose }: SupportInboxModalProps) {
                     setSelectedTicket((prev: any) => ({ ...prev, status: "JIRA_CREATED", jiraTicketId: data.jiraId }));
                 }
             } else {
-                alert("Failed to push to Jira");
+                alert("Verified Jira integration is not available.");
             }
         } catch (error) {
             console.error("Jira push failed");
@@ -95,7 +95,7 @@ export function SupportInboxModal({ isOpen, onClose }: SupportInboxModalProps) {
                                             {ticket.source}
                                         </Badge>
                                         {ticket.status === "JIRA_CREATED" && (
-                                            <span className="text-[10px] text-blue-400 font-mono">{ticket.jiraTicketId}</span>
+                                            <span className="text-[10px] text-blue-400 font-mono">Legacy Jira entry (unverified)</span>
                                         )}
                                     </div>
                                 </div>
@@ -121,17 +121,17 @@ export function SupportInboxModal({ isOpen, onClose }: SupportInboxModalProps) {
                                     </div>
                                     {selectedTicket.status === "JIRA_CREATED" ? (
                                         <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-500/10 border border-blue-500/30 rounded-md">
-                                            <span className="text-blue-400 text-xs font-mono font-bold">{selectedTicket.jiraTicketId}</span>
+                                            <span className="text-blue-400 text-xs font-mono font-bold">Legacy Jira entry (unverified)</span>
                                             <ExternalLink className="h-3 w-3 text-blue-400" />
                                         </div>
                                     ) : (
                                         <button
                                             onClick={() => pushToJira(selectedTicket.id)}
-                                            disabled={pushing}
+                                            disabled={true}
                                             className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             {pushing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                                            Push to Jira
+                                            Jira integration pending
                                         </button>
                                     )}
                                 </div>

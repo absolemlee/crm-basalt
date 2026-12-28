@@ -1,54 +1,9 @@
-import { prismadb } from "@/lib/prisma";
-import { NextResponse } from "next/server";
-import { logActivityInternal } from "@/actions/audit";
-
-export async function POST(req: Request) {
-  const apiKey = req.headers.get("BASALT_TOKEN");
-
-  // Get API key from headers
-  if (!apiKey) {
-    return NextResponse.json({ error: "API key is missing" }, { status: 401 });
-  }
-
-  // Here you would typically check the API key against a stored value
-  // For example, you could fetch it from a database or environment variable
-  const storedApiKey = process.env.BASALT_TOKEN; // Example of fetching from env
-  if (apiKey !== storedApiKey) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-  }
-
-  const body = await req.json();
-
-  console.log(body, "body");
-
-  const { name, surname, email, phone, company, message, tag } = body;
-  if (!name || !surname || !email || !phone || !company || !message || !tag) {
-    return NextResponse.json(
-      { error: "Missing required fields" },
-      { status: 400 }
-    );
-  }
-
-  try {
-    const contact = await prismadb.crm_Contacts.create({
-      data: {
-        first_name: name,
-        last_name: surname,
-        email,
-        mobile_phone: phone,
-        type: "Prospect",
-        tags: [tag],
-        notes: ["Account: " + company, "Message: " + message],
-      },
-    });
-
-    await logActivityInternal("API_USER", "CREATE", "crm_Contacts", `Created contact ${contact.id} from remote submission`);
-    return NextResponse.json({ message: "Contact created" });
-  } catch (error) {
-    console.log("Error creating contact:", error);
-    return NextResponse.json(
-      { error: "Error creating contact" },
-      { status: 500 }
-    );
-  }
-}
+import {keyHandler,text} from "@/lib/v1-boundary";
+import {recordCreate} from "@/lib/v1-crm-records";
+import {boundedJson} from "@/lib/public-intake-boundary";
+import {problem} from "@/lib/campaign-policy";
+export async function POST(req:Request){return keyHandler(req,async a=>{
+ const b=await boundedJson(req);if(Object.keys(b).some(k=>!["name","surname","email","phone","company","message","tag"].includes(k)))return problem(400,"Unsupported field");
+ const mapped={first_name:text(b.name,128,true),last_name:text(b.surname,128,true),email:text(b.email,254,true),mobile_phone:text(b.phone,80,true),type:"Prospect",tags:[text(b.tag,80,true)],description:"Company: "+text(b.company,200,true)+"\n"+text(b.message,8000,true)};
+ return recordCreate(new Request(req.url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(mapped)}),a,"contacts");
+});}

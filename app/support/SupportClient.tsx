@@ -1,11 +1,13 @@
 "use client";
 
-import React from "react";
+import React, {useState} from "react";
+import {Turnstile} from "@marsidev/react-turnstile";
 import { Button } from "@/components/ui/button";
 import { Mail, MessageCircle, BookOpen, LifeBuoy } from "lucide-react";
 import Link from "next/link";
 
 export default function SupportClient() {
+    const [turnstileToken,setTurnstileToken]=useState("");
     return (
         <main className="py-20 md:py-32">
             <div className="container mx-auto px-4">
@@ -61,17 +63,18 @@ export default function SupportClient() {
                         try {
                             const res = await fetch('/api/support/create', {
                                 method: 'POST',
+                                headers: {'Content-Type':'application/json'},
                                 body: JSON.stringify({
                                     name: formData.get('name'),
                                     email: formData.get('email'),
                                     subject: formData.get('subject'),
                                     message: formData.get('message'),
-                                    source: "SUPPORT"
+                                    source: "SUPPORT", turnstile_token: turnstileToken
                                 })
                             });
 
                             if (res.ok) {
-                                alert("Support ticket created!");
+                                alert("Support ticket queued for review.");
                                 form.reset();
                             } else {
                                 alert("Failed to create ticket.");
@@ -98,6 +101,7 @@ export default function SupportClient() {
                             <label htmlFor="message" className="text-sm font-medium text-gray-300">Message</label>
                             <textarea name="message" id="message" rows={5} required className="w-full bg-black/20 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary transition-colors" placeholder="Describe your issue..." />
                         </div>
+                        {process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY && <Turnstile siteKey={process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY} onSuccess={setTurnstileToken} onExpire={()=>setTurnstileToken("")} options={{theme:"dark",action:"support"}}/>}
                         <Button type="submit" className="w-full bg-primary hover:bg-primary/90 text-primary-foreground py-6 text-lg rounded-full-button-frame shadow-[0_0_20px_rgba(6,182,212,0.4)] hover:shadow-[0_0_30px_rgba(6,182,212,0.6)]">
                             Send Message
                         </Button>

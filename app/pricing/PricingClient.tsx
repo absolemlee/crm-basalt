@@ -261,6 +261,7 @@ export default function PricingClient() {
                                 try {
                                     const res = await fetch('/api/support/create', {
                                         method: 'POST',
+                                        headers: {'Content-Type':'application/json'},
                                         body: JSON.stringify({
                                             name: formData.get('name'),
                                             email: formData.get('email'),
@@ -273,7 +274,7 @@ export default function PricingClient() {
                                     });
 
                                     if (res.ok) {
-                                        alert("Message sent! We'll be in touch.");
+                                        alert("Inquiry queued for review.");
                                         form.reset();
                                     }
                                 } catch (err) {
@@ -343,7 +344,7 @@ export default function PricingClient() {
                                     <Turnstile
                                         siteKey={process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY!}
                                         onSuccess={(token) => setTurnstileToken(token)}
-                                        options={{ theme: 'dark' }}
+                                        options={{ theme: 'dark', action: 'pricing' }}
                                     />
                                 </div>
                             )}
