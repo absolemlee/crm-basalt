@@ -1,5 +1,9 @@
 # Universal Operations Core (UOC)
 
+## Current authoritative baseline — Phase 3 certified (2026-12-28 AST)
+
+Owner authorized certification and Phase 4 commencement. Internal engineering certification applies to isolated development snapshot `0b1257709dab006ae85be41fef4c19b9bc0f14b8`, integrated into development. Run [52364672462](https://github.com/absolemlee/crm-basalt/actions/runs/52364672462), job 161965191028, passed all 37 recorded gates, including tenant/record authorization, identity/MFA, service boundaries, and prior Phase 2 regressions. Both dependency audits zero critical/high (full 6 moderate/4 low; production 8 moderate/4 low). Evidence artifact 18079493630, SHA256 217008cdb31283542f7cedd091648e63b635748a3a1ee9cb5528331f4968ae61; metadata verified, archive contents not independently inspected. This is scoped internal acceptance, not external penetration certification or production readiness. Workstation loopback, live provider validation, broader route/audit coverage and deferred features remain tracked; no waiver of production requirements. A05 audit coverage continues into Phase 4. Phase 4 authorized: shared agent identity/capability registry, A02 strict output validation, A03 resume semantics, A05 auditability. Separate candidate branch; no main changes, live credentials, external calls or production deployment. Historical Phase 2 and Phase 3 status below is superseded.
+
 ## Current authoritative baseline — Phase 2 closed (2026-12-27, AST)
 
 **Status:** Phase 1 isolated runtime validation and Phase 2 consolidated acceptance passed; the Phase 2 candidate was integrated. Phase 3 is **not authorized or started**. This summary supersedes historical pending-status statements below; the historical entries remain for audit and traceability.
