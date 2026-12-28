@@ -191,13 +191,13 @@ app/api/forms/submissions/send-email/route.ts,POST,true,false,false,true,true,un
 app/api/forms/submissions/update/route.ts,PATCH,true,false,false,true,true,unreviewed
 app/api/forms/submit/route.ts,POST OPTIONS,false,true,true,true,true,unreviewed
 app/api/fulltext-search/route.ts,POST,true,true,true,true,true,unreviewed
-app/api/gmail/callback/route.ts,GET,true,false,false,false,false,unreviewed
-app/api/gmail/connect/route.ts,GET,true,false,false,false,false,unreviewed
-app/api/gmail/status/route.ts,GET,true,true,false,false,false,unreviewed
+app/api/gmail/callback/route.ts,GET,true,false,false,false,false,mailbox-oauth-candidate
+app/api/gmail/connect/route.ts,GET,true,false,false,false,false,mailbox-oauth-candidate
+app/api/gmail/status/route.ts,GET,true,true,false,false,false,mailbox-oauth-candidate
 app/api/gmail/sync/route.ts,GET,true,false,false,false,false,mailbox-owner-candidate
-app/api/google/auth-url/route.ts,GET,true,false,false,false,false,unreviewed
-app/api/google/callback/route.ts,GET,true,true,false,true,false,unreviewed
-app/api/google/status/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/google/auth-url/route.ts,GET,true,false,false,false,false,mailbox-oauth-candidate
+app/api/google/callback/route.ts,GET,true,true,false,true,false,mailbox-oauth-candidate
+app/api/google/status/route.ts,GET,true,false,false,true,false,mailbox-oauth-candidate
 app/api/images/presign/route.ts,GET,false,false,false,false,false,unreviewed
 app/api/integration/basaltecho/register/route.ts,POST,true,true,false,true,true,unreviewed
 app/api/integration/status/route.ts,GET,true,false,false,true,false,unreviewed
@@ -215,8 +215,8 @@ app/api/media/route.ts,POST GET PUT DELETE,true,false,false,true,true,unreviewed
 app/api/messages/[messageId]/route.ts,PATCH DELETE,true,false,false,true,true,unreviewed
 app/api/messages/route.ts,GET POST,true,false,true,true,true,unreviewed
 app/api/messages/unread/route.ts,GET,true,false,true,true,false,unreviewed
-app/api/microsoft/auth/route.ts,GET,true,false,false,false,false,unreviewed
-app/api/microsoft/callback/route.ts,GET,true,true,false,true,false,unreviewed
+app/api/microsoft/auth/route.ts,GET,true,false,false,false,false,mailbox-oauth-candidate
+app/api/microsoft/callback/route.ts,GET,true,true,false,true,false,mailbox-oauth-candidate
 app/api/microsoft/sync/route.ts,GET,true,false,false,false,false,mailbox-owner-candidate
 app/api/my-account/route.ts,POST PUT,true,false,true,true,true,unreviewed
 app/api/oauth/authorize/route.ts,GET,false,false,false,false,false,unreviewed

@@ -5146,3 +5146,19 @@ model CredentialAttempt {
   expiresAt  DateTime @db.Date
   @@index([expiresAt])
 }
+
+// UOC Phase 3 mailbox authorization (separate from sign-in OAuth).
+model MailboxConnectionIntent {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String   @db.ObjectId
+  teamId         String   @db.ObjectId
+  sessionVersion Int
+  provider       String
+  namespace      String
+  stateHash      String   @unique
+  verifierHash   String
+  claimed        Boolean  @default(false)
+  expiresAt      DateTime @db.Date
+  @@unique([userId, provider])
+  @@index([expiresAt])
+}

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { mailboxBrowserActor } from "@/lib/mailbox-connection";
 import { getGmailClientForUser } from "@/lib/gmail";
 import { systemLogger } from "@/lib/logger";
 
@@ -15,11 +14,9 @@ import { systemLogger } from "@/lib/logger";
  */
 export async function GET(_req: Request) {
   try {
-    const session = await getServerSession(authOptions as any);
-    const userId = (session as any)?.user?.id as string | undefined;
-    if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
-    }
+    const actor = await mailboxBrowserActor();
+    if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+    const userId = actor.userId;
 
     const gmail = await getGmailClientForUser(userId);
     if (!gmail) {
@@ -36,7 +33,7 @@ export async function GET(_req: Request) {
     }
   } catch (e: any) {
      
-    systemLogger.error("[GMAIL_STATUS_GET]", e?.message || e);
+    systemLogger.error("[GMAIL_STATUS_GET]");
     return new NextResponse("Failed to check status", { status: 500 });
   }
 }

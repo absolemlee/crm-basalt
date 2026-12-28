@@ -40,7 +40,7 @@ jobs:
       - name: Prepare isolated runtime without published ports
         run: |
           umask 077
-          for key in NEXTAUTH_SECRET JWT_SECRET CRON_SECRET; do
+          for key in NEXTAUTH_SECRET JWT_SECRET CRON_SECRET ENCRYPTION_MASTER_KEY; do
             printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
           done > uoc/dev/.env.dev
           printf 'UOC_TOTP_ACTIVE_KEY=ci-current\n' >> uoc/dev/.env.dev
@@ -179,6 +179,11 @@ jobs:
         if: steps.service.outcome == 'success'
         continue-on-error: true
         run: docker compose exec -T app node --import tsx uoc/dev/mailbox-sync-smoke.ts
+      - name: Mailbox OAuth connection intent and callback regression
+        id: mailboxoauth
+        if: steps.mailbox.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node --import tsx uoc/dev/mailbox-connection-smoke.cjs
       - name: Security and acceptance gate
         if: always()
         env:
@@ -200,16 +205,17 @@ jobs:
           ENCRYPTION: ${{ steps.encryption.outcome }}
           SERVICE: ${{ steps.service.outcome }}
           MAILBOX: ${{ steps.mailbox.outcome }}
+          MAILBOXOAUTH: ${{ steps.mailboxoauth.outcome }}
         run: |
           node - <<'NODE'
           const fs=require('node:fs');
           fs.mkdirSync('/tmp/uoc-consolidated',{recursive:true});
           function audit(n){try{return JSON.parse(fs.readFileSync('/tmp/uoc-consolidated/'+n+'.json','utf8')).metadata.vulnerabilities||null}catch{return null}}
           const a=audit('after'), p=audit('after-production');
-          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,audit:a,productionAudit:p};
+          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,mailboxoauth:process.env.MAILBOXOAUTH,audit:a,productionAudit:p};
           fs.writeFileSync('/tmp/uoc-consolidated/acceptance.json',JSON.stringify(result,null,2));
           console.log('Acceptance:',JSON.stringify(result));
-          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox].some(x=>x!=='success'))process.exit(1);
+          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox,result.mailboxoauth].some(x=>x!=='success'))process.exit(1);
           NODE
       - uses: actions/upload-artifact@v4
         if: always()

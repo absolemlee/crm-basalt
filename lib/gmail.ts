@@ -1,6 +1,8 @@
+import { resolveMailboxActor, verifyMailboxActor } from "@/lib/mailbox-sync";
 import { google } from "googleapis";
 import { prismadb } from "@/lib/prisma";
 import { encryptSecret, decryptSecret } from "@/lib/encryption";
+import { mailboxRedirect, finishMailboxConnection, requireMailboxEncryption, connectionNamespace, type ClaimedMailbox, type MailboxConfig } from "@/lib/mailbox-connection";
 
 // Scopes: send and modify (read/thread access for replies/bounces)
 export const GMAIL_SCOPES = [
@@ -19,79 +21,11 @@ export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/gmail.settings.basic",
 ];
 
-function requireEnv(name: string): string {
-  const v = process.env[name];
-  if (!v) throw new Error(`Missing env ${name}`);
-  return v;
-}
-
-/**
- * Get the production base URL, with fallback to crm.ledger1.ai
- */
-function getProductionBaseUrl(): string {
-  const explicit = (process.env.GMAIL_REDIRECT_URI || "").trim();
-  const nextAuthUrl = (process.env.NEXTAUTH_URL || "").trim().replace(/\/$/, "");
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/$/, "");
-
-  // Helper to check if URL is localhost
-  const isLocalhost = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(url);
-
-  // Production fallback
-  const PRODUCTION_FALLBACK = "https://crm.basalthq.com";
-
-  // Priority order:
-  // 1. Explicit GMAIL_REDIRECT_URI if not localhost
-  // 2. NEXTAUTH_URL if not localhost
-  // 3. NEXT_PUBLIC_APP_URL if not localhost  
-  // 4. Production fallback
-
-  if (explicit && !isLocalhost(explicit)) {
-    // Extract base from explicit redirect URI (remove /api/google/callback if present)
-    const explicitBase = explicit.replace(/\/api\/google\/callback\/?$/, "");
-    return explicitBase;
-  }
-
-  if (nextAuthUrl && !isLocalhost(nextAuthUrl)) {
-    return nextAuthUrl;
-  }
-
-  if (appUrl && !isLocalhost(appUrl)) {
-    // Ensure protocol
-    if (!appUrl.startsWith("http://") && !appUrl.startsWith("https://")) {
-      return `https://${appUrl}`;
-    }
-    return appUrl;
-  }
-
-  // In production (NODE_ENV=production), always use production fallback if we got here
-  if (process.env.NODE_ENV === "production") {
-    return PRODUCTION_FALLBACK;
-  }
-
-  // In development, allow localhost
-  if (nextAuthUrl) return nextAuthUrl;
-  if (appUrl) return appUrl.startsWith("http") ? appUrl : `http://${appUrl}`;
-
-  return "http://localhost:3000";
-}
-
-/**
- * Get the redirect URI that will be used for OAuth.
- * Exported for debugging/diagnostic purposes.
- */
-export function getOAuth2ClientRedirectUri(): string {
-  const baseUrl = getProductionBaseUrl();
-  return `${baseUrl}/api/google/callback`;
-}
+export function getOAuth2ClientRedirectUri(): string { return mailboxRedirect("google"); }
 
 export async function resolveGoogleConfig() {
-  let config: any = null;
-  try {
-    config = await prismadb.systemAuthConfig.findUnique({ where: { provider: "google" } });
-  } catch (e) {
-    // Ignore DB error for config lookup if the table doesn't exist yet or other DB error
-  }
-
+  const config = await prismadb.systemAuthConfig.findUnique({ where: { provider: "google" } });
+  if (config && !config.enabled) throw new Error("Google mailbox authorization disabled");
   const clientId = config?.enabled && config?.clientId ? config.clientId : process.env.GMAIL_CLIENT_ID;
   const clientSecret = config?.enabled && config?.clientSecret ? config.clientSecret : process.env.GMAIL_CLIENT_SECRET;
 
@@ -99,7 +33,7 @@ export async function resolveGoogleConfig() {
     throw new Error("Missing Google OAuth configuration. Please configure it in SystemAuthConfig or .env");
   }
 
-  return { clientId, clientSecret };
+  return { clientId, clientSecret, redirectUri: getOAuth2ClientRedirectUri() };
 }
 
 export async function getOAuth2Client() {
@@ -115,68 +49,24 @@ export async function getOAuth2Client() {
   return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
 }
 
-/**
- * Create OAuth consent URL for the current user.
- * Persisting userId in state allows mapping back on callback.
- */
-export async function getGmailAuthUrl(userId: string) {
-  const oauth2 = await getOAuth2Client();
-  const state = Buffer.from(JSON.stringify({ u: userId })).toString("base64url");
-  const url = oauth2.generateAuthUrl({
-    access_type: "offline",
-    scope: GMAIL_SCOPES,
-    prompt: "consent",
-    include_granted_scopes: true,
-    state,
+/** Build a consent URL using an already-issued browser-bound intent. */
+export function getGmailAuthUrl(config: MailboxConfig, state: string, challenge: string) {
+  connectionNamespace("google", config);
+  const oauth2 = new google.auth.OAuth2(config.clientId, config.clientSecret, config.redirectUri);
+  return oauth2.generateAuthUrl({
+    access_type: "offline", scope: GMAIL_SCOPES, prompt: "consent", include_granted_scopes: true,
+    state, code_challenge: challenge, code_challenge_method: "S256" as any,
   });
-  return url;
 }
-
-/**
- * Exchange code for tokens and upsert into gmail_Tokens for the user.
- */
-export async function exchangeCodeForTokens(userId: string, code: string) {
-  const oauth2 = await getOAuth2Client();
-  const { tokens } = await oauth2.getToken(code);
-  if (!tokens.access_token || !tokens.refresh_token) {
-    // In some cases Google doesn't resend refresh_token if already granted; ensure we keep existing one.
-    const existing = await prismadb.gmail_Tokens.findFirst({ where: { user: userId } });
-    await prismadb.gmail_Tokens.upsert({
-      where: { id: existing?.id || "new" },
-      update: {
-        access_token: encryptSecret(tokens.access_token || existing?.access_token || ""),
-        refresh_token: encryptSecret(tokens.refresh_token || existing?.refresh_token || ""),
-        scope: tokens.scope || existing?.scope || undefined,
-        expiry_date: tokens.expiry_date ? new Date(tokens.expiry_date) : existing?.expiry_date || undefined,
-        provider: "google",
-        updatedAt: new Date(),
-      } as any,
-      create: {
-        user: userId,
-        provider: "google",
-        access_token: encryptSecret(tokens.access_token || ""),
-        refresh_token: encryptSecret(tokens.refresh_token || existing?.refresh_token || ""),
-        scope: tokens.scope || undefined,
-        expiry_date: tokens.expiry_date ? new Date(tokens.expiry_date) : undefined,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      } as any,
-    });
-  } else {
-    await prismadb.gmail_Tokens.create({
-      data: {
-        user: userId,
-        provider: "google",
-        access_token: encryptSecret(tokens.access_token),
-        refresh_token: encryptSecret(tokens.refresh_token),
-        scope: tokens.scope || undefined,
-        expiry_date: tokens.expiry_date ? new Date(tokens.expiry_date) : undefined,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      } as any,
-    });
-  }
-  return tokens;
+export async function exchangeCodeForTokens(claim: ClaimedMailbox, config: MailboxConfig, code: string) {
+  if (claim.provider !== "google" || connectionNamespace("google", config) !== claim.namespace) throw new Error("Invalid mailbox claim");
+  requireMailboxEncryption();
+  const oauth2 = new google.auth.OAuth2(config.clientId, config.clientSecret, config.redirectUri);
+  const { tokens } = await oauth2.getToken({ code, codeVerifier: claim.verifier, redirect_uri: config.redirectUri });
+  await finishMailboxConnection(claim, await resolveGoogleConfig(), {
+    accessToken: tokens.access_token || "", refreshToken: tokens.refresh_token || "",
+    scope: tokens.scope || undefined, expiryDate: tokens.expiry_date ? new Date(tokens.expiry_date) : undefined,
+  });
 }
 
 /**
@@ -184,8 +74,10 @@ export async function exchangeCodeForTokens(userId: string, code: string) {
  * Will set credentials from DB and attempt to refresh when expired.
  */
 export async function getGmailClientForUser(userId: string) {
+  const actor = await resolveMailboxActor(userId);
+  if (!actor) return null;
   const oauth2 = await getOAuth2Client();
-  const token = await prismadb.gmail_Tokens.findFirst({ where: { user: userId }, orderBy: { updatedAt: "desc" } });
+  const token = await prismadb.gmail_Tokens.findFirst({ where: { user: userId, provider: "google" }, orderBy: { updatedAt: "desc" } });
   if (!token) return null;
 
   oauth2.setCredentials({
@@ -198,15 +90,19 @@ export async function getGmailClientForUser(userId: string) {
   // Attempt a silent refresh (googleapis refreshes automatically when needed). Optionally persist.
   try {
     const newTokens = await oauth2.getAccessToken();
-    if (newTokens?.token && newTokens.token !== token.access_token) {
-      await prismadb.gmail_Tokens.update({
-        where: { id: token.id },
-        data: { access_token: encryptSecret(newTokens.token), updatedAt: new Date() } as any,
+    if (!newTokens?.token) return null;
+    if (newTokens.token !== decryptSecret(token.access_token)) {
+      await verifyMailboxActor(actor);
+      const updated = await prismadb.gmail_Tokens.updateMany({
+        where: { id: token.id, user: userId, provider: "google", access_token: token.access_token, refresh_token: token.refresh_token },
+        data: { access_token: encryptSecret(newTokens.token), expiry_date: oauth2.credentials.expiry_date ? new Date(oauth2.credentials.expiry_date) : token.expiry_date, updatedAt: new Date() } as any,
       });
+      if (updated.count !== 1) return null;
     }
   } catch {
-    // Ignore; refresh happens lazily on API call as well
+    return null;
   }
+  await verifyMailboxActor(actor);
 
   return google.gmail({ version: "v1", auth: oauth2 });
 }
@@ -258,8 +154,10 @@ export async function sendViaGmail(
  * Get a Google OAuth2 client seeded with the user's stored credentials.
  */
 export async function getGoogleOAuth2ForUser(userId: string) {
+  const actor = await resolveMailboxActor(userId);
+  if (!actor) return null;
   const oauth2 = await getOAuth2Client();
-  const token = await prismadb.gmail_Tokens.findFirst({ where: { user: userId }, orderBy: { updatedAt: "desc" } });
+  const token = await prismadb.gmail_Tokens.findFirst({ where: { user: userId, provider: "google" }, orderBy: { updatedAt: "desc" } });
   if (!token) return null;
 
   oauth2.setCredentials({
@@ -269,6 +167,7 @@ export async function getGoogleOAuth2ForUser(userId: string) {
     expiry_date: token.expiry_date ? new Date(token.expiry_date).getTime() : undefined,
   });
 
+  await verifyMailboxActor(actor);
   return oauth2;
 }
 

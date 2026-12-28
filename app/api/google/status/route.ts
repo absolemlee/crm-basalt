@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { mailboxBrowserActor } from "@/lib/mailbox-connection";
 import { prismadb } from "@/lib/prisma";
 import { GMAIL_SCOPES } from "@/lib/gmail";
 import { systemLogger } from "@/lib/logger";
@@ -17,28 +16,9 @@ import { systemLogger } from "@/lib/logger";
  */
 export async function GET(req: Request) {
   try {
-    const session = await getServerSession(authOptions as any);
-    let userId = (session as any)?.user?.id as string | undefined;
-
-    // Fallback auth bridge: allow BasaltECHO to identify CRM user via x-wallet mapping
-    if (!userId) {
-      try {
-        const wallet = (req.headers.get("x-wallet") || "").trim().toLowerCase();
-        if (wallet) {
-          const svc = await prismadb.systemServices.findFirst({
-            where: { name: "basaltecho", serviceId: wallet },
-          });
-          const mappedUser = (svc?.servicePassword as string | undefined);
-          if (mappedUser) {
-            userId = mappedUser;
-          }
-        }
-      } catch {}
-    }
-
-    if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
-    }
+    const actor = await mailboxBrowserActor();
+    if (!actor) return new NextResponse("Unauthorized", { status: 401 });
+    const userId = actor.userId;
 
     const token = await prismadb.gmail_Tokens.findFirst({
       where: { user: userId, provider: "google" },
@@ -71,7 +51,7 @@ export async function GET(req: Request) {
     );
   } catch (e: any) {
      
-    systemLogger.error("[GOOGLE_STATUS_GET]", e?.message || e);
+    systemLogger.error("[GOOGLE_STATUS_GET]");
     return new NextResponse("Failed to check status", { status: 500 });
   }
 }
