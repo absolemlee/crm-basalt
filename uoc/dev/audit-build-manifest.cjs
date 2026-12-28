@@ -1,0 +1,11 @@
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const source = fs.readFileSync("actions/audit.ts", "utf8");
+assert.match(source, /^import "server-only";/);
+assert.doesNotMatch(source, /["']use server["']\s*;/);
+const path = ".next/server/server-reference-manifest.json";
+const text = fs.readFileSync(path, "utf8");
+const manifest = JSON.parse(text);
+assert.ok(Object.keys(manifest.node || {}).length > 0, "Expected populated production server-reference manifest");
+assert.doesNotMatch(text, /actions\/audit|logActivityInternal/);
+console.log("Production server-reference manifest populated; audit writer is server-only and is not exported as an action.");

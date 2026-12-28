@@ -32,6 +32,18 @@ async function main(){
  const other=await db.crm_Leads.create({data:{lastName:"Foreign lead",team_id:b.id,assigned_to:foreign.user.id}});
  const account=await db.crm_Accounts.create({data:{name:"Own account",v:0,team_id:a.id,assigned_to:member.user.id,email:"synthetic-shared@example.invalid"}});
  const foreignAccount=await db.crm_Accounts.create({data:{name:"Foreign account",v:0,team_id:b.id,email:"synthetic-shared@example.invalid"}});
+ const child=await db.crm_Accounts.create({data:{name:"Local assigned child",v:0,team_id:a.id,assigned_to:member.user.id,parent_account_id:account.id}});
+ const otherChild=await db.crm_Accounts.create({data:{name:"Local other child",v:0,team_id:a.id,assigned_to:admin.user.id,parent_account_id:account.id}});
+ const foreignChild=await db.crm_Accounts.create({data:{name:"Foreign linked child",v:0,team_id:b.id,assigned_to:foreign.user.id,parent_account_id:account.id}});
+ const hierarchyPath=id=>'/api/crm/account/'+id+'/hierarchy';
+ assert.equal((await client()(hierarchyPath(account.id))).status,401);
+ assert.equal((await admin.req(hierarchyPath(foreignAccount.id))).status,404);
+ assert.equal((await member.req(hierarchyPath(otherChild.id))).status,404);
+ let hierarchy=await member.req(hierarchyPath(child.id));assert.equal(hierarchy.status,200);
+ let tree=(await hierarchy.json()).root;assert.equal(tree.id,account.id);assert.deepEqual(tree.children.map(x=>x.id),[child.id]);
+ hierarchy=await admin.req(hierarchyPath(account.id));assert.equal(hierarchy.status,200);
+ tree=(await hierarchy.json()).root;assert.deepEqual(new Set(tree.children.map(x=>x.id)),new Set([child.id,otherChild.id]));
+ assert.ok(!JSON.stringify(tree).includes(foreignChild.id));
  const campaignA=await db.crm_Outreach_Campaigns.create({data:{name:"Local campaign",team_id:a.id,user:admin.user.id}});
  const campaignB=await db.crm_Outreach_Campaigns.create({data:{name:"Foreign campaign",team_id:b.id,user:foreign.user.id}});
  const ownItem=await db.crm_Outreach_Items.create({data:{campaign:campaignA.id,channel:"EMAIL",account_id:account.id,candidate_email:"synthetic-shared@example.invalid",subject:"Local only"}});

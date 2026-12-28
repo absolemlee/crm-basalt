@@ -1,7 +1,7 @@
+import "server-only";
 import { prismadb } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { getCurrentUserTeamId, type TeamContext } from "@/lib/team-utils";
+import { isObjectId } from "@/lib/tenant-policy";
 
 export type AccountHierarchyNode = {
     id: string;
@@ -13,117 +13,63 @@ export type AccountHierarchyNode = {
     children: AccountHierarchyNode[];
 };
 
-/**
- * Get the full account hierarchy tree for a given account.
- * Walks up to find the root, then down to get all descendants.
- * Scoped to the user's team.
- */
+const accountScope = (actor: TeamContext) => ({
+    team_id: actor.teamId,
+    ...(actor.isAdmin && !["MEMBER", "VIEWER"].includes(actor.teamRole) ? {} : { assigned_to: actor.userId }),
+});
+
+/** Read only. Called by an authenticated API route, never bundled into clients
+ * or exposed as an arbitrary server-action mutation. */
 export async function getAccountHierarchy(accountId: string): Promise<{
     root: AccountHierarchyNode;
     currentAccountId: string;
 } | null> {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return null;
-
-    const teamInfo = await getCurrentUserTeamId();
-    if (!teamInfo?.teamId) return null;
-
-    // Walk up to find the root (scoped to team)
+    if (!isObjectId(accountId)) return null;
+    const actor = await getCurrentUserTeamId();
+    if (!actor?.teamId) return null;
+    const scope = accountScope(actor);
     let rootId = accountId;
-    const maxDepth = 10; // Safety limit
-    let depth = 0;
-    while (depth < maxDepth) {
+    const seen = new Set<string>();
+    for (let depth = 0; depth < 10; depth++) {
+        if (seen.has(rootId)) return null;
+        seen.add(rootId);
         const account = await prismadb.crm_Accounts.findFirst({
-            where: { id: rootId, team_id: teamInfo.teamId },
-            select: { parent_account_id: true },
+            where: { id: rootId, ...scope }, select: { parent_account_id: true },
         });
-        if (!account?.parent_account_id) break;
-        rootId = account.parent_account_id;
-        depth++;
+        if (!account) return null;
+        if (!isObjectId(account.parent_account_id)) break;
+        const parent = await prismadb.crm_Accounts.findFirst({
+            where: { id: account.parent_account_id, ...scope }, select: { id: true },
+        });
+        if (!parent) break;
+        rootId = parent.id;
     }
-
-    // Build tree from root
-    const tree = await buildAccountTree(rootId, teamInfo.teamId);
-    if (!tree) return null;
-
-    return { root: tree, currentAccountId: accountId };
+    const tree = await buildAccountTree(rootId, scope, new Set<string>(), { remaining: 250 });
+    return tree ? { root: tree, currentAccountId: accountId } : null;
 }
 
-async function buildAccountTree(accountId: string, teamId: string, depth = 0): Promise<AccountHierarchyNode | null> {
-    if (depth > 5) return null; // Max recursion depth
-
+async function buildAccountTree(accountId: string, scope: ReturnType<typeof accountScope>,
+    seen: Set<string>, budget: { remaining: number }, depth = 0): Promise<AccountHierarchyNode | null> {
+    if (depth > 5 || budget.remaining <= 0 || seen.has(accountId)) return null;
+    seen.add(accountId);
+    budget.remaining--;
     const account = await prismadb.crm_Accounts.findFirst({
-        where: { id: accountId, team_id: teamId },
-        select: {
-            id: true,
-            name: true,
-            type: true,
-            status: true,
-            industry_type: { select: { name: true } },
-            child_accounts: {
-                where: { team_id: teamId },
-                select: { id: true },
-            },
-        },
+        where: { id: accountId, ...scope },
+        select: { id: true, name: true, type: true, status: true, industry_type: { select: { name: true } } },
     });
-
     if (!account) return null;
-
+    // Filter every edge and descendant explicitly: nested Prisma reads alone
+    // must not be relied on for authorization.
+    const childRows = await prismadb.crm_Accounts.findMany({ where: { parent_account_id: accountId, ...scope },
+        select: { id: true }, take: 50, orderBy: { id: "asc" } });
     const children: AccountHierarchyNode[] = [];
-    for (const child of account.child_accounts) {
-        const childNode = await buildAccountTree(child.id, teamId, depth + 1);
+    for (const child of childRows) {
+        if (budget.remaining <= 0) break;
+        const childNode = await buildAccountTree(child.id, scope, seen, budget, depth + 1);
         if (childNode) children.push(childNode);
     }
-
-    return {
-        id: account.id,
-        name: account.name,
-        type: account.type,
-        industry: account.industry_type?.name || null,
-        status: account.status,
-        childCount: account.child_accounts.length,
-        children,
-    };
+    return { id: account.id, name: account.name, type: account.type, status: account.status,
+        industry: account.industry_type?.name || null, childCount: children.length, children };
 }
-
-/**
- * Set or update an account's parent.
- */
-export async function setAccountParent(accountId: string, parentAccountId: string | null) {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return { success: false, error: "Unauthorized" };
-
-    // Prevent circular reference: ensure parentAccountId is not a descendant of accountId
-    if (parentAccountId) {
-        const isDescendant = await checkIsDescendant(parentAccountId, accountId);
-        if (isDescendant) {
-            return { success: false, error: "Cannot set a child account as parent (circular reference)" };
-        }
-        if (parentAccountId === accountId) {
-            return { success: false, error: "Account cannot be its own parent" };
-        }
-    }
-
-    await prismadb.crm_Accounts.update({
-        where: { id: accountId },
-        data: { parent_account_id: parentAccountId },
-    });
-
-    return { success: true };
-}
-
-/**
- * Check if `targetId` is a descendant of `ancestorId`.
- */
-async function checkIsDescendant(targetId: string, ancestorId: string, depth = 0): Promise<boolean> {
-    if (depth > 10) return false;
-    const children = await prismadb.crm_Accounts.findMany({
-        where: { parent_account_id: ancestorId },
-        select: { id: true },
-    });
-    for (const child of children) {
-        if (child.id === targetId) return true;
-        if (await checkIsDescendant(targetId, child.id, depth + 1)) return true;
-    }
-    return false;
-}
+// The previous unused setAccountParent export had no authorized write path.
+// Parent linkage is intentionally not exposed from this read module.

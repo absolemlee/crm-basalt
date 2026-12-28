@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Building2, ChevronRight, ChevronDown, GitBranch } from "lucide-react";
-import { getAccountHierarchy, AccountHierarchyNode } from "@/actions/crm/get-account-hierarchy";
+import type { AccountHierarchyNode } from "@/actions/crm/get-account-hierarchy";
 import Link from "next/link";
 
 interface AccountHierarchyPanelProps {
@@ -58,12 +58,17 @@ export default function AccountHierarchyPanel({ accountId }: AccountHierarchyPan
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        const controller = new AbortController();
         (async () => {
             setLoading(true);
-            const data = await getAccountHierarchy(accountId);
-            setHierarchy(data);
-            setLoading(false);
+            setHierarchy(null);
+            try {
+                const res = await fetch(`/api/crm/account/${encodeURIComponent(accountId)}/hierarchy`, { signal: controller.signal, cache: "no-store" });
+                if (res.ok && !controller.signal.aborted) setHierarchy(await res.json());
+            } catch { /* No hierarchy available; retain the empty state. */ }
+            finally { if (!controller.signal.aborted) setLoading(false); }
         })();
+        return () => controller.abort();
     }, [accountId]);
 
     // Show empty state if no hierarchy exists
