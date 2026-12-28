@@ -1,48 +1,31 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
 import { executeApprovedAction, rejectAction } from "@/lib/agents/deal-agent";
 import { systemLogger } from "@/lib/logger";
+import { isObjectId } from "@/lib/tenant-policy";
+import { mayDecideDeal } from "@/lib/agents/deal-policy";
 
-/**
- * POST /api/agents/deal/approve
- *
- * Human approval/rejection of a proposed agentic action.
- * Body: {
- *   actionId: string;
- *   decision: "approve" | "reject";
- *   modifiedPayload?: Record<string, any>;  // Optional: modify params before approval
- *   reason?: string;  // For rejections
- * }
- */
 export async function POST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return new NextResponse("Unauthorized", { status: 401 });
+    const identity = await getCurrentUserTeamId();
+    if (!identity) return new NextResponse("Unauthorized", { status: 401 });
+    if (!identity.teamId) return new NextResponse("Forbidden", { status: 403 });
+    const actor = { ...identity, teamId: identity.teamId };
+    if (!mayDecideDeal(actor)) return new NextResponse("Forbidden", { status: 403 });
+
+    const body = await req.json().catch(() => null);
+    if (!isObjectId(body?.actionId) || !["approve", "reject"].includes(body.decision) ||
+      Object.hasOwn(body, "modifiedPayload") ||
+      (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > 1000))) {
+      return new NextResponse("Invalid approval request; proposal edits require a separate review", { status: 400 });
     }
 
-    const body = await req.json();
-
-    if (!body.actionId || !body.decision) {
-      return new NextResponse("actionId and decision are required", { status: 400 });
-    }
-
-    if (body.decision === "approve") {
-      const result = await executeApprovedAction(
-        body.actionId,
-        session.user.id,
-        body.modifiedPayload
-      );
-      return NextResponse.json(result);
-    } else if (body.decision === "reject") {
-      await rejectAction(body.actionId, session.user.id, body.reason);
-      return NextResponse.json({ success: true, status: "REJECTED" });
-    } else {
-      return new NextResponse("decision must be 'approve' or 'reject'", { status: 400 });
-    }
-  } catch (error: any) {
-    systemLogger.error("[DEAL_AGENT_APPROVE]", error?.message);
+    const result = body.decision === "approve"
+      ? await executeApprovedAction(body.actionId, actor)
+      : await rejectAction(body.actionId, actor, body.reason);
+    return NextResponse.json(result, { status: result.httpStatus });
+  } catch (error) {
+    systemLogger.error("[DEAL_AGENT_APPROVE]", error);
     return new NextResponse("Internal Error", { status: 500 });
   }
 }

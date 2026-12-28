@@ -13,8 +13,8 @@ app/api/admin/integration-settings/route.ts,GET,true,false,true,true,true,unrevi
 app/api/admin/save-agent-name/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/admin/usage/route.ts,GET,true,false,true,true,true,unreviewed
 app/api/admin/users/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
-app/api/agents/deal/approve/route.ts,POST,true,false,false,false,false,unreviewed
-app/api/agents/deal/process/route.ts,POST,true,true,true,true,true,unreviewed
+app/api/agents/deal/approve/route.ts,POST,true,false,false,false,false,second_candidate_pending_ci
+app/api/agents/deal/process/route.ts,POST,true,true,true,true,true,second_candidate_pending_ci
 app/api/ai/enhance-email/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/ai/generate-outreach-prompt/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/ai/generate-text/route.ts,POST,true,false,true,true,true,unreviewed
@@ -72,15 +72,15 @@ app/api/crm/account/custom-fields/route.ts,GET PUT,true,true,true,true,true,unre
 app/api/crm/account/route.ts,POST PUT GET,true,true,true,true,true,unreviewed
 app/api/crm/accounts/import/commit/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/accounts/import/preview/route.ts,POST,true,false,false,false,false,unreviewed
-app/api/crm/campaigns/[campaignId]/contacts/route.ts,GET,true,false,false,true,false,unreviewed
+app/api/crm/campaigns/[campaignId]/contacts/route.ts,GET,true,false,false,true,false,second_candidate_pending_ci
 app/api/crm/cases/[caseId]/comments/route.ts,POST GET,true,true,false,true,true,unreviewed
 app/api/crm/cases/email-to-case/route.ts,POST,true,false,true,true,false,unreviewed
 app/api/crm/cases/route.ts,POST GET PUT,true,true,true,true,true,unreviewed
 app/api/crm/chat/sessions/[sessionId]/route.ts,GET PUT PATCH,true,false,true,true,true,unreviewed
 app/api/crm/chat/sessions/route.ts,GET POST,true,false,true,true,true,unreviewed
-app/api/crm/contacts/[contactId]/route.ts,DELETE,true,true,true,true,false,initial_candidate_pending_ci
+app/api/crm/contacts/[contactId]/route.ts,DELETE,true,true,true,true,false,first_cycle_ci_passed
 app/api/crm/contacts/create-from-remote/route.ts,POST,false,false,false,true,false,unreviewed
-app/api/crm/contacts/route.ts,POST PUT,true,true,true,true,true,initial_candidate_pending_ci
+app/api/crm/contacts/route.ts,POST PUT,true,true,true,true,true,first_cycle_ci_passed
 app/api/crm/contacts/unlink-opportunity/[contactId]/route.ts,PUT,true,true,false,true,true,unreviewed
 app/api/crm/currencies/route.ts,GET POST,true,false,true,true,true,unreviewed
 app/api/crm/emails/send/route.ts,POST,true,true,false,true,false,unreviewed
@@ -103,7 +103,7 @@ app/api/crm/leads/autogen/status/[jobId]/route.ts,GET,true,false,false,true,true
 app/api/crm/leads/brand/[leadId]/route.ts,GET,true,true,false,true,true,unreviewed
 app/api/crm/leads/create-lead-from-web/route.ts,POST,false,false,false,true,false,unreviewed
 app/api/crm/leads/eligibility/route.ts,POST,true,false,false,true,false,unreviewed
-app/api/crm/leads/list/route.ts,GET POST,true,false,true,true,false,initial_candidate_pending_ci
+app/api/crm/leads/list/route.ts,GET POST,true,false,true,true,false,first_cycle_ci_passed
 app/api/crm/leads/parse-icp/route.ts,POST,true,false,false,false,false,unreviewed
 app/api/crm/leads/pools/[poolId]/assign/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/leads/pools/[poolId]/assign-button-set/route.ts,PATCH,true,false,true,true,true,unreviewed

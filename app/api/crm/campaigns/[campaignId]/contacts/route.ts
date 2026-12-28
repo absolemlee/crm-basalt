@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUserTeamId } from "@/lib/team-utils";
+import { isObjectId } from "@/lib/tenant-policy";
 import { prismadb } from "@/lib/prisma";
 
 type Params = { params: Promise<{ campaignId: string }> };
@@ -13,16 +13,27 @@ type Params = { params: Promise<{ campaignId: string }> };
  */
 export async function GET(_req: Request, { params }: Params) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
+    const actor = await getCurrentUserTeamId();
+    if (!actor) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
     const { campaignId } = await params;
+    if (!actor.teamId) return new NextResponse("Forbidden", { status: 403 });
+    if (!isObjectId(campaignId)) return new NextResponse("Invalid campaign ID", { status: 400 });
+    const teamId = actor.teamId;
+    const campaign = await prismadb.crm_Outreach_Campaigns.findFirst({
+      where: {
+        id: campaignId, team_id: teamId,
+        ...(actor.isAdmin ? {} : { OR: [{ user: actor.userId }, { assigned_users: { has: actor.userId } }] }),
+      },
+      select: { id: true },
+    });
+    if (!campaign) return new NextResponse("Campaign not found", { status: 404 });
 
     // Fetch all outreach items for this campaign
-    const outreachItems = await prismadb.crm_Outreach_Items.findMany({
-      where: { campaign: campaignId },
+    const candidateItems = await prismadb.crm_Outreach_Items.findMany({
+      where: { campaign: campaign.id },
       orderBy: { sentAt: "desc" },
       select: {
         id: true,
@@ -49,6 +60,22 @@ export async function GET(_req: Request, { params }: Params) {
       },
     });
 
+    // Legacy outreach records can point across tenants. Exclude any record
+    // whose optional referenced IDs do not resolve inside the authorized team.
+    const linkedIds = (key: string) => Array.from(new Set<string>(candidateItems.map((item: any) => item[key]).filter(isObjectId)));
+    const [validLeads, validContacts, validAccounts] = await Promise.all([
+      prismadb.crm_Leads.findMany({ where: { id: { in: linkedIds("lead") }, team_id: teamId }, select: { id: true } }),
+      prismadb.crm_Contacts.findMany({ where: { id: { in: linkedIds("contact_id") }, team_id: teamId }, select: { id: true } }),
+      prismadb.crm_Accounts.findMany({ where: { id: { in: linkedIds("account_id") }, team_id: teamId }, select: { id: true } }),
+    ]);
+    const idSet = (rows: { id: string }[]) => new Set(rows.map(row => row.id));
+    const leadSet = idSet(validLeads), contactSet = idSet(validContacts), accountSet = idSet(validAccounts);
+    const outreachItems = candidateItems.filter((item: any) =>
+      (!item.lead || leadSet.has(item.lead)) &&
+      (!item.contact_id || contactSet.has(item.contact_id)) &&
+      (!item.account_id || accountSet.has(item.account_id))
+    );
+
     // Get lead IDs to lookup opportunities and actions
     const leadIds = outreachItems
       .map((i: any) => i.lead)
@@ -57,7 +84,7 @@ export async function GET(_req: Request, { params }: Params) {
     // Fetch opportunities linked to these leads
     const opportunities = leadIds.length > 0
       ? await prismadb.crm_Opportunities.findMany({
-          where: { lead_id: { in: leadIds } },
+          where: { lead_id: { in: leadIds }, team_id: teamId },
           select: { id: true, name: true, status: true, lead_id: true },
         })
       : [];
@@ -78,7 +105,7 @@ export async function GET(_req: Request, { params }: Params) {
     // Fetch account names for items without candidate_name
     const accounts = accountIds.length > 0
       ? await prismadb.crm_Accounts.findMany({
-          where: { id: { in: accountIds } },
+          where: { id: { in: accountIds }, team_id: teamId },
           select: { id: true, name: true },
         })
       : [];
@@ -90,12 +117,9 @@ export async function GET(_req: Request, { params }: Params) {
       contactIds.length > 0 || accountIds.length > 0
         ? await prismadb.crm_Agentic_Actions.findMany({
             where: {
-              OR: [
-                { campaign_id: campaignId },
-                ...(contactIds.length > 0
-                  ? [{ contact_id: { in: contactIds } }]
-                  : []),
-              ],
+              team_id: teamId,
+              campaign_id: campaign.id,
+              OR: [{ contact_id: { in: contactIds } }, { account_id: { in: accountIds } }],
               status: { in: ["PROPOSED", "EXECUTED", "REJECTED"] },
             },
             orderBy: { createdAt: "desc" },

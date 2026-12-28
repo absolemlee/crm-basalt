@@ -2,7 +2,8 @@ import { prismadb } from "@/lib/prisma";
 import { searchDocuments } from "@/lib/document-rag";
 import { getAiSdkModel, logAiUsage } from "@/lib/varuni";
 import { generateText } from "ai";
-import { z } from "zod";
+import { approvalPayload, interpretModelActions, mayDecideDeal, supportedApproval } from "@/lib/agents/deal-policy";
+import { isObjectId, type ScopedActor } from "@/lib/tenant-policy";
 import { systemLogger } from "@/lib/logger";
 
 // ─── Tool Definitions ────────────────────────────────────────────────────────
@@ -27,7 +28,7 @@ interface DealContext {
 
 interface AgentAction {
   actionType: string;
-  requiresHuman: boolean;
+  requiresHuman?: boolean;
   payload: Record<string, any>;
   reasoning: string;
 }
@@ -59,32 +60,34 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
 
   try {
     // ─── 1. Gather context ─────────────────────────────────────────────
+    if (!isObjectId(ctx.teamId) || !isObjectId(ctx.userId)) return { actions: [] };
     const [opportunity, account, contact, recentActivities, documentChunks] =
       await Promise.all([
         prismadb.crm_Opportunities.findUnique({
-          where: { id: ctx.opportunityId },
-          select: { id: true, name: true, status: true, description: true, deal_value: true },
+          where: { id: ctx.opportunityId, team_id: ctx.teamId, account: ctx.accountId },
+          select: { id: true, name: true, status: true, description: true },
         }),
         prismadb.crm_Accounts.findUnique({
-          where: { id: ctx.accountId },
+          where: { id: ctx.accountId, team_id: ctx.teamId },
           select: { id: true, name: true, industry: true, website: true, description: true },
         }),
         ctx.contactId
           ? prismadb.crm_Contacts.findFirst({
-              where: { id: ctx.contactId },
+              where: { id: ctx.contactId, team_id: ctx.teamId },
               select: { id: true, first_name: true, last_name: true, email: true, position: true },
             })
           : null,
-        prismadb.crm_Lead_Activities.findMany({
-          where: { lead: ctx.leadId },
+        ctx.leadId ? prismadb.crm_Lead_Activities.findMany({
+          where: { lead: ctx.leadId, assigned_lead: { is: { team_id: ctx.teamId } } },
           orderBy: { createdAt: "desc" },
           take: 10,
           select: { type: true, metadata: true, createdAt: true },
-        }),
+        }) : [],
         // RAG: search campaign documents for relevant context
         ctx.documentIds && ctx.documentIds.length > 0
           ? searchDocuments(ctx.replySnippet || "pricing features terms", {
               documentIds: ctx.documentIds,
+              teamId: ctx.teamId,
               topK: 5,
             })
           : [],
@@ -159,8 +162,8 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
     ].join("\n");
 
     // ─── 3. Call AI ────────────────────────────────────────────────────
-    const { model, modelId, teamId: resolvedTeamId } = await getAiSdkModel(ctx.userId);
-    if (!model) {
+    const { model, modelId, teamId: resolvedTeamId } = await getAiSdkModel({ userId: ctx.userId, teamId: ctx.teamId }, "deal_agent");
+    if (!model || resolvedTeamId !== ctx.teamId) {
       systemLogger.warn("[DEAL_AGENT] No AI model available");
       return { actions: [] };
     }
@@ -186,13 +189,11 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
     // ─── 4. Parse agent output ─────────────────────────────────────────
     let proposedActions: AgentAction[] = [];
     try {
-      // Extract JSON from the response (may be wrapped in markdown)
       const jsonMatch = rawResponse.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        proposedActions = JSON.parse(jsonMatch[0]);
-      }
+      if (!jsonMatch) throw new Error("Missing action list");
+      proposedActions = interpretModelActions(jsonMatch[0]);
     } catch (parseErr) {
-      systemLogger.warn(`[DEAL_AGENT] Failed to parse AI response: ${rawResponse.substring(0, 200)}`);
+      systemLogger.warn("[DEAL_AGENT] Invalid model action schema");
       // Fallback: escalate to human
       proposedActions = [{
         actionType: "ESCALATE_HUMAN",
@@ -205,7 +206,8 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
     // ─── 5. Create action records ──────────────────────────────────────
     for (const action of proposedActions) {
       const requiresHuman =
-        HUMAN_REQUIRED_ACTIONS.has(action.actionType) || action.requiresHuman;
+        HUMAN_REQUIRED_ACTIONS.has(action.actionType) || !!action.requiresHuman ||
+        !["MOVE_STAGE", "ESCALATE_HUMAN"].includes(action.actionType);
 
       const record = await prismadb.crm_Agentic_Actions.create({
         data: {
@@ -214,40 +216,32 @@ export async function processDealWithAgent(ctx: DealContext): Promise<{
           contact_id: ctx.contactId,
           account_id: ctx.accountId,
           action_type: action.actionType,
-          status: requiresHuman ? "PROPOSED" : "EXECUTED",
+          status: "PROPOSED",
           payload: action.payload as any,
           reasoning: action.reasoning,
           requires_human: requiresHuman,
-          executed_at: requiresHuman ? undefined : new Date(),
           team_id: ctx.teamId,
         },
       });
 
-      // Auto-execute non-human-required actions
+      let status = "PROPOSED";
       if (!requiresHuman) {
         try {
           await executeAction(action.actionType, action.payload, ctx);
-        } catch (execErr: any) {
-          await prismadb.crm_Agentic_Actions.update({
-            where: { id: record.id },
-            data: {
-              status: "REJECTED",
-              result: { error: execErr?.message } as any,
-            },
+          await prismadb.crm_Agentic_Actions.updateMany({
+            where: { id: record.id, team_id: ctx.teamId, status: "PROPOSED" },
+            data: { status: "EXECUTED", executed_at: new Date() },
           });
+          status = "EXECUTED";
+        } catch (execErr) {
+          await prismadb.crm_Agentic_Actions.updateMany({
+            where: { id: record.id, team_id: ctx.teamId, status: "PROPOSED" },
+            data: { status: "REJECTED", result: { error: "Automatic action failed" } },
+          });
+          status = "REJECTED";
         }
       }
-
-      results.push({
-        id: record.id,
-        type: action.actionType,
-        status: requiresHuman ? "PROPOSED" : "EXECUTED",
-        reasoning: action.reasoning,
-      });
-
-      systemLogger.info(
-        `[DEAL_AGENT] ${requiresHuman ? "PROPOSED" : "EXECUTED"}: ${action.actionType} — ${action.reasoning.substring(0, 100)}`
-      );
+      results.push({ id: record.id, type: action.actionType, status, reasoning: action.reasoning });
     }
 
     return { actions: results };
@@ -269,54 +263,29 @@ async function executeAction(
   ctx: DealContext
 ): Promise<void> {
   switch (actionType) {
-    case "MOVE_STAGE":
-      if (payload.stage) {
-        await prismadb.crm_Opportunities.update({
-          where: { id: ctx.opportunityId },
-          data: { status: payload.stage },
-        });
-      }
+    case "MOVE_STAGE": {
+      if (!["ACTIVE", "INACTIVE", "PENDING", "CLOSED"].includes(payload.stage)) throw new Error("Invalid stage");
+      const changed = await prismadb.crm_Opportunities.updateMany({
+        where: { id: ctx.opportunityId, team_id: ctx.teamId },
+        data: { status: payload.stage },
+      });
+      if (changed.count !== 1) throw new Error("Opportunity not found");
       break;
-
-    case "ESCALATE_HUMAN":
-      // Log activity for human attention
-      if (ctx.leadId) {
-        await prismadb.crm_Lead_Activities.create({
-          data: {
-            lead: ctx.leadId,
-            user: ctx.userId,
-            type: "agent_escalation",
-            metadata: {
-              reason: payload.reason || "Agent escalated to human",
-              opportunityId: ctx.opportunityId,
-            } as any,
-          },
-        });
-      }
+    }
+    case "ESCALATE_HUMAN": {
+      if (!ctx.leadId) throw new Error("Missing lead for escalation");
+      const lead = await prismadb.crm_Leads.findFirst({ where: { id: ctx.leadId, team_id: ctx.teamId }, select: { id: true } });
+      if (!lead) throw new Error("Lead not found");
+      await prismadb.crm_Lead_Activities.create({
+        data: { lead: lead.id, user: ctx.userId, type: "agent_escalation",
+          metadata: { reason: payload.reason || "Agent escalated to human", opportunityId: ctx.opportunityId } },
+      });
       break;
-
-    case "DRAFT_RESPONSE":
-      // Store draft for human review (even though auto-executed, the draft needs sending)
-      // This will be picked up by the campaign contact tracker UI
-      break;
-
-    case "SEND_FOLLOWUP":
-      // Trigger the follow-up endpoint
-      if (ctx.leadId) {
-        const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-        await fetch(`${baseUrl}/api/outreach/followup/${ctx.leadId}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            campaignId: ctx.campaignId,
-            customPrompt: payload.customPrompt,
-          }),
-        }).catch(() => { });
-      }
-      break;
-
+    }
     default:
-      systemLogger.info(`[DEAL_AGENT] No auto-executor for action: ${actionType}`);
+      // Outbound follow-up, attachments and unsupported operations remain proposals;
+      // never claim execution or contact a network service implicitly.
+      throw new Error("Action requires explicit review");
   }
 }
 
@@ -326,126 +295,103 @@ async function executeAction(
  * Execute a previously-proposed action after human approval.
  * Called from the approval API endpoint.
  */
-export async function executeApprovedAction(
-  actionId: string,
-  approvedBy: string,
-  modifiedPayload?: Record<string, any>
-): Promise<{ success: boolean; error?: string }> {
+type DecisionResult = { success: boolean; httpStatus: number; error?: string; status?: string };
+const decisionError = (httpStatus: number, error: string): DecisionResult => ({ success: false, httpStatus, error });
+
+/** Approve only the stored, validated proposal using atomic same-tenant writes. */
+export async function executeApprovedAction(actionId: string, actor: ScopedActor): Promise<DecisionResult> {
+  if (!mayDecideDeal(actor)) return decisionError(403, "Forbidden");
+  if (!isObjectId(actionId)) return decisionError(400, "Invalid action ID");
   try {
-    const action = await prismadb.crm_Agentic_Actions.findUnique({
-      where: { id: actionId },
+    return await prismadb.$transaction(async (tx: any): Promise<DecisionResult> => {
+      const action = await tx.crm_Agentic_Actions.findFirst({
+        where: { id: actionId, team_id: actor.teamId },
+      });
+      if (!action) return decisionError(404, "Action not found");
+      if (action.status !== "PROPOSED" || !action.requires_human) return decisionError(409, "Action not pending approval");
+      if (!supportedApproval(action.action_type)) return decisionError(422, "Action has no approved executor");
+      if (!isObjectId(action.opportunity_id) || !isObjectId(action.account_id)) return decisionError(422, "Incomplete action context");
+
+      const [opp, account, contact] = await Promise.all([
+        tx.crm_Opportunities.findFirst({
+          where: { id: action.opportunity_id, team_id: actor.teamId, account: action.account_id },
+          select: { id: true, contact: true },
+        }),
+        tx.crm_Accounts.findFirst({ where: { id: action.account_id, team_id: actor.teamId }, select: { id: true, name: true, email: true } }),
+        action.contact_id ? tx.crm_Contacts.findFirst({ where: { id: action.contact_id, team_id: actor.teamId }, select: { id: true, email: true } }) : null,
+      ]);
+      if (!opp || !account || (action.contact_id && (!contact || opp.contact !== action.contact_id))) {
+        return decisionError(404, "Action context not found");
+      }
+
+      let parsed: ReturnType<typeof approvalPayload>;
+      try { parsed = approvalPayload(action.action_type, action.payload); }
+      catch { return decisionError(422, "Stored proposal is invalid"); }
+
+      // Compare-and-set inside the same transaction as the record creation.
+      const claim = await tx.crm_Agentic_Actions.updateMany({
+        where: { id: actionId, team_id: actor.teamId, status: "PROPOSED", requires_human: true },
+        data: { status: "APPROVED", approved_by: actor.userId, approved_at: new Date() },
+      });
+      if (claim.count !== 1) return decisionError(409, "Action not pending approval");
+
+      let created: { id: string };
+      if (parsed.kind === "SEND_QUOTE") {
+        const payload = parsed.value;
+        created = await tx.crm_Quotes.create({ data: {
+          title: payload.title || `Quote for ${opp.id}`, quoteNumber: `Q-${actionId}`, status: "DRAFT",
+          totalAmount: parsed.total, notes: payload.notes, accountId: account.id,
+          contactId: contact?.id, opportunityId: opp.id, createdBy: actor.userId, team_id: actor.teamId,
+          items: { create: payload.lineItems.map(item => ({
+            name: item.name, description: item.description, quantity: item.quantity, unitPrice: item.unitPrice,
+            totalPrice: Math.round(item.unitPrice * 100) * item.quantity / 100,
+          })) },
+        }, select: { id: true } });
+      } else if (parsed.kind === "CREATE_INVOICE") {
+        const payload = parsed.value;
+        created = await tx.invoices.create({ data: {
+          invoice_number: `INV-${actionId}`, invoice_amount: payload.amount.toFixed(2), invoice_type: "outgoing",
+          description: payload.description || "Drafted from approved deal proposal",
+          partner: account.name, partner_email: contact?.email || account.email || "",
+          invoice_file_mimeType: "application/pdf", invoice_file_url: "", status: "DRAFT", payment_status: "UNPAID",
+          team_id: actor.teamId, assigned_account_id: account.id, assigned_user_id: actor.userId, opportunityIDs: [opp.id],
+        }, select: { id: true } });
+      } else {
+        const payload = parsed.value;
+        created = await tx.crm_Entitlement.create({ data: {
+          name: payload.name, account_id: account.id, type: payload.type, total_cases: payload.totalCases,
+          remaining_cases: payload.totalCases, channels: payload.channels,
+          start_date: new Date(), end_date: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), team_id: actor.teamId,
+        }, select: { id: true } });
+      }
+
+      const completed = await tx.crm_Agentic_Actions.updateMany({
+        where: { id: actionId, team_id: actor.teamId, status: "APPROVED", approved_by: actor.userId },
+        data: { status: "EXECUTED", executed_at: new Date(), result: { executedBy: actor.userId, recordId: created.id } },
+      });
+      if (completed.count !== 1) throw new Error("Action state changed");
+      return { success: true, httpStatus: 200, status: "EXECUTED" };
     });
-
-    if (!action) return { success: false, error: "Action not found" };
-    if (action.status !== "PROPOSED") return { success: false, error: `Action is ${action.status}, not PROPOSED` };
-
-    const payload = (modifiedPayload || action.payload) as Record<string, any>;
-
-    // Execute based on action type
-    switch (action.action_type) {
-      case "SEND_QUOTE": {
-        if (!action.account_id) break;
-        await prismadb.crm_Quotes.create({
-          data: {
-            title: payload.title || `Quote for ${action.opportunity_id}`,
-            quoteNumber: `Q-${Date.now()}`,
-            totalAmount: payload.totalAmount || 0,
-            notes: payload.notes,
-            accountId: action.account_id,
-            contactId: action.contact_id || undefined,
-            opportunityId: action.opportunity_id || undefined,
-            createdBy: approvedBy,
-            team_id: action.team_id!,
-            items: {
-              create: (payload.lineItems || []).map((item: any) => ({
-                name: item.name,
-                description: item.description,
-                quantity: item.quantity || 1,
-                unitPrice: item.unitPrice || 0,
-                totalPrice: (item.quantity || 1) * (item.unitPrice || 0),
-              })),
-            },
-          },
-        });
-        break;
-      }
-
-      case "CREATE_INVOICE": {
-        // Create a basic invoice record
-        await prismadb.invoices.create({
-          data: {
-            invoice_number: `INV-${Date.now()}`,
-            invoice_amount: String(payload.amount || 0),
-            invoice_type: "outgoing",
-            description: payload.description || "Auto-generated from deal agent",
-            partner: payload.partnerName || "",
-            partner_email: payload.partnerEmail || "",
-            invoice_file_mimeType: "application/pdf",
-            invoice_file_url: "",
-            status: "DRAFT",
-            payment_status: "UNPAID",
-          },
-        });
-        break;
-      }
-
-      case "APPROVE_ENTITLEMENT": {
-        if (!action.account_id) break;
-        await prismadb.crm_Entitlement.create({
-          data: {
-            name: payload.name || "Standard Entitlement",
-            account_id: action.account_id,
-            type: payload.type || "unlimited",
-            total_cases: payload.totalCases,
-            remaining_cases: payload.totalCases,
-            channels: payload.channels || ["email"],
-            start_date: new Date(),
-            end_date: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year
-            team_id: action.team_id,
-          },
-        });
-        break;
-      }
-
-      default:
-        return { success: false, error: `Unknown action type for approval: ${action.action_type}` };
-    }
-
-    // Mark as executed
-    await prismadb.crm_Agentic_Actions.update({
-      where: { id: actionId },
-      data: {
-        status: "EXECUTED",
-        approved_by: approvedBy,
-        approved_at: new Date(),
-        executed_at: new Date(),
-        payload: payload as any,
-        result: { executedBy: approvedBy } as any,
-      },
-    });
-
-    systemLogger.info(`[DEAL_AGENT] Approved & executed: ${action.action_type} (${actionId})`);
-    return { success: true };
   } catch (err: any) {
-    systemLogger.error(`[DEAL_AGENT] Approval execution failed: ${err?.message}`);
-    return { success: false, error: err?.message };
+    systemLogger.error("[DEAL_AGENT] Approval transaction failed", err);
+    if (err?.code === "P2034" || err?.code === "P2002") return decisionError(409, "Concurrent approval conflict");
+    return decisionError(500, "Approval could not be executed");
   }
 }
 
-/**
- * Reject a proposed action.
- */
-export async function rejectAction(
-  actionId: string,
-  rejectedBy: string,
-  reason?: string
-): Promise<void> {
-  await prismadb.crm_Agentic_Actions.update({
-    where: { id: actionId },
-    data: {
-      status: "REJECTED",
-      rejected_at: new Date(),
-      result: { rejectedBy, reason } as any,
-    },
+export async function rejectAction(actionId: string, actor: ScopedActor, reason?: string): Promise<DecisionResult> {
+  if (!mayDecideDeal(actor)) return decisionError(403, "Forbidden");
+  if (!isObjectId(actionId)) return decisionError(400, "Invalid action ID");
+  const action = await prismadb.crm_Agentic_Actions.findFirst({
+    where: { id: actionId, team_id: actor.teamId }, select: { id: true, status: true },
   });
+  if (!action) return decisionError(404, "Action not found");
+  if (action.status !== "PROPOSED") return decisionError(409, "Action not pending approval");
+  const rejected = await prismadb.crm_Agentic_Actions.updateMany({
+    where: { id: actionId, team_id: actor.teamId, status: "PROPOSED" },
+    data: { status: "REJECTED", rejected_at: new Date(), result: { rejectedBy: actor.userId, reason: reason || "" } },
+  });
+  return rejected.count === 1
+    ? { success: true, httpStatus: 200, status: "REJECTED" }
+    : decisionError(409, "Action not pending approval");
 }

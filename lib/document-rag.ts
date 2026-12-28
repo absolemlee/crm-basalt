@@ -335,11 +335,9 @@ export async function searchDocuments(
   const where: any = {};
   if (documentIds && documentIds.length > 0) {
     where.document_id = { in: documentIds };
-  } else if (teamId) {
-    where.team_id = teamId;
-  } else {
-    return [];
   }
+  if (teamId) where.team_id = teamId;
+  if (!where.document_id && !where.team_id) return [];
 
   // Fetch all relevant chunks
   const chunks = await prismadb.crm_Document_Chunks.findMany({

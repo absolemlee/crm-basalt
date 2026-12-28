@@ -39,10 +39,7 @@ export function isReasoningModel(modelId: string | undefined | null): boolean {
         modelId.toLowerCase().includes("deepseek-reasoner");
 }
 
-// Temporary fix for Azure OpenAI "unable to get local issuer certificate" in dev
-if (process.env.NODE_ENV === "development") {
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-}
+// TLS certificate verification remains enabled in all environments.
 
 /**
  * Low-level factory to create an AI model instance from any provider.
