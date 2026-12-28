@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prismadb } from "@/lib/prisma";
 import { isTenantManager, normalizedTeamRole } from "@/lib/tenant-policy";
@@ -18,6 +18,9 @@ export const agentCommand = z.discriminatedUnion("op", [
   z.object({op:z.literal("transition"),agent_id:id,status:z.enum(["ACTIVE","DISABLED","REVOKED"])}).strict(),
   z.object({op:z.literal("grant"),agent_id:id,actor_id:id,resource_id:id,capability:cap,version,ttl_seconds:z.number().int().min(1).max(86400)}).strict(),
   z.object({op:z.literal("revoke"),agent_id:id,grant_id:id}).strict(),
+  z.object({op:z.literal("invite"),agent_id:id,target_team_id:id}).strict(),
+  z.object({op:z.literal("accept"),agent_id:id,token:z.string().regex(/^[a-f0-9]{64}$/)}).strict(),
+  z.object({op:z.literal("leave"),agent_id:id,target_team_id:id}).strict(),
   z.object({op:z.literal("invoke"),...invocation}).strict(),
   z.object({op:z.literal("propose"),...invocation}).strict(),
   z.object({op:z.literal("approve"),...invocation,actor_id:id}).strict(),
@@ -29,7 +32,7 @@ const response = (status:number, body:Record<string,unknown>):Result => ({status
 const denied = () => response(403,{error:"Denied"});
 const conflict = () => response(409,{error:"Conflict or already consumed"});
 const recordFields = {id:true,owner_id:true,home_team_id:true,kind:true,status:true,revision:true} as const;
-const grantFields = {agent_id:true,actor_id:true,team_id:true,capability:true,version:true,resource_id:true,expires_at:true,revoked_at:true,agent_revision:true} as const;
+const grantFields = {id:true,issuer_id:true,membership_id:true,membership_revision:true,agent_id:true,actor_id:true,team_id:true,capability:true,version:true,resource_id:true,expires_at:true,revoked_at:true,agent_revision:true} as const;
 const hash = (input:unknown) => createHash("sha256").update(JSON.stringify(input)).digest("hex");
 const userSelect = {id:true,team_id:true,team_role:true,userStatus:true,mustChangePassword:true,is_admin:true,is_account_admin:true} as const;
 async function activeMember(tx:any, userId:string, teamId:string) {
@@ -46,8 +49,8 @@ async function resourceAuthorized(tx:any, user:any, teamId:string, resourceId:st
 function invocationKey(ctx:Context, agentId:string, request:string) {
   return hash([ctx.teamId,ctx.userId,agentId,request]);
 }
-function binding(ctx:Context, cmd:Extract<Command,{op:"invoke"|"propose"|"approve"}>, revision:number, input:unknown) {
-  return hash([ctx.teamId,ctx.userId,cmd.agent_id,cmd.resource_id,cmd.capability,cmd.version,cmd.request_id,revision,input]);
+function binding(ctx:Context, cmd:Extract<Command,{op:"invoke"|"propose"|"approve"}>, revision:number, grantId:string, input:unknown) {
+  return hash([ctx.teamId,ctx.userId,cmd.agent_id,cmd.resource_id,cmd.capability,cmd.version,cmd.request_id,revision,grantId,input]);
 }
 
 // All successful mutation/authorization metadata is committed in the same
@@ -58,7 +61,7 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
   const correlation_id=randomUUID();
   const at=new Date();
   const meta={agent_id:"agent_id" in cmd?cmd.agent_id:ctx.teamId,actor_id:ctx.userId,team_id:ctx.teamId,
-    resource_id:"resource_id" in cmd?cmd.resource_id:ctx.teamId,
+    resource_id:"resource_id" in cmd?cmd.resource_id:"target_team_id" in cmd?cmd.target_team_id:ctx.teamId,
     capability:"capability" in cmd?cmd.capability:"identity."+cmd.op,
     version:"version" in cmd?cmd.version:1,correlation_id,at,operation:cmd.op,
     ...("actor_id" in cmd?{subject_id:cmd.actor_id}:{}),...("request_id" in cmd?{request_id:cmd.request_id}:{}),...("grant_id" in cmd?{grant_id:cmd.grant_id}:{})};
@@ -76,13 +79,21 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
         await audit(tx,"SUCCEEDED",agent.id);
         return response(201,{agent});
       }
-      const found=await tx.uocAgent.findFirst({where:{id:cmd.agent_id,home_team_id:ctx.teamId},select:recordFields});
+      const found=await tx.uocAgent.findUnique({where:{id:cmd.agent_id},select:recordFields});
       if(!found) return reject();
       const a=identityRecord.parse(found);
       // A disabled owner or tenant cannot leave a functioning delegated agent.
-      if(!await activeMember(tx,a.owner_id,ctx.teamId)) return reject();
+      const owner=await activeMember(tx,a.owner_id,a.home_team_id);
+      const home=a.home_team_id===ctx.teamId;
+      const isOwner=home&&a.owner_id===ctx.userId;
+      if(!owner&&cmd.op!=="leave")return reject();
+      // Only an explicit two-party enrollment makes the identity usable outside
+      // its home organization. No transitive delegation or impersonation.
+      const membership=home?null:await tx.uocAgentMembership.findFirst({where:{agent_id:a.id,team_id:ctx.teamId}});
+      if(!home && cmd.op!=="accept" && cmd.op!=="leave" && membership?.status!=="ACTIVE")return reject();
+      if(cmd.op==="transition"&&!home)return reject();
       if (cmd.op==="transition") {
-        if(a.owner_id!==ctx.userId) return reject();
+        if(!isOwner) return reject();
         let update:ReturnType<typeof identityTransition>;
         try { update=identityTransition(a,ctx.userId,cmd.status,true); } catch { return reject(); }
         const changed=await tx.uocAgent.updateMany(update);
@@ -90,23 +101,54 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
         await audit(tx,"AUTHORIZED"); await audit(tx,"SUCCEEDED");
         return response(200,{agent:{...a,status:cmd.status,revision:a.revision+1}});
       }
-      if(a.status!=="ACTIVE") return reject();
+      if(a.status!=="ACTIVE"&&cmd.op!=="leave") return reject();
       // Serialize delegation/invocation against lifecycle changes and grant
       // revocation. A Mongo write conflict rolls back the entire operation.
-      const fence=async()=>{const changed=await tx.uocAgent.updateMany({where:{id:a.id,home_team_id:ctx.teamId,revision:a.revision,status:"ACTIVE"},data:{fence:{increment:1}}});
+      const fence=async()=>{const changed=await tx.uocAgent.updateMany({where:{id:a.id,home_team_id:a.home_team_id,revision:a.revision,status:a.status},data:{fence:{increment:1}}});
         if(changed.count!==1)throw Error("Agent changed");};
+      if(cmd.op==="invite"){
+        if(!isOwner||cmd.target_team_id===ctx.teamId)return reject();
+        const previous=await tx.uocAgentMembership.findFirst({where:{agent_id:a.id,team_id:cmd.target_team_id}});
+        if(previous&&previous.status==="ACTIVE")return reject(409);
+        const token=randomBytes(32).toString("hex"),expires_at=new Date(at.getTime()+900000);
+        await fence();
+        await tx.uocAgentMembership.upsert({where:{agent_id_team_id:{agent_id:a.id,team_id:cmd.target_team_id}},
+          create:{agent_id:a.id,team_id:cmd.target_team_id,status:"INVITED",token_hash:hash(token),expires_at,revision:0},
+          update:{status:"INVITED",token_hash:hash(token),expires_at,revision:{increment:1}}});
+        await audit(tx,"AUTHORIZED");await audit(tx,"SUCCEEDED");
+        return response(201,{token,expires_at});
+      }
+      if(cmd.op==="accept"){
+        if(home||!isTenantManager(actor)||!membership||membership.status!=="INVITED"||membership.expires_at<=at||membership.token_hash!==hash(cmd.token))return reject();
+        await fence();
+        const claim=await tx.uocAgentMembership.updateMany({where:{id:membership.id,revision:membership.revision,status:"INVITED",token_hash:hash(cmd.token)},data:{status:"ACTIVE",token_hash:null,revision:{increment:1}}});
+        if(claim.count!==1)throw Error("Membership changed");
+        await audit(tx,"APPROVED");await audit(tx,"SUCCEEDED");
+        return response(200,{status:"ACTIVE"});
+      }
+      if(cmd.op==="leave"){
+        if(!isOwner&&!(ctx.teamId===cmd.target_team_id&&!home&&isTenantManager(actor)))return reject();
+        const target=await tx.uocAgentMembership.findFirst({where:{agent_id:a.id,team_id:cmd.target_team_id,status:{in:["INVITED","ACTIVE"]}}});
+        if(!target)return reject();
+        await fence();
+        const changed=await tx.uocAgentMembership.updateMany({where:{id:target.id,revision:target.revision},data:{status:"REVOKED",token_hash:null,revision:{increment:1}}});
+        if(changed.count!==1)throw Error("Membership changed");
+        await audit(tx,"AUTHORIZED");await audit(tx,"SUCCEEDED");
+        return response(200,{status:"REVOKED"});
+      }
+      const mayGrant=isOwner||(!home&&membership?.status==="ACTIVE"&&isTenantManager(actor));
       if(cmd.op==="grant"){
-        if(a.owner_id!==ctx.userId) return reject();
+        if(!mayGrant)return reject();
         const delegate=await activeMember(tx,cmd.actor_id,ctx.teamId);
         try {resolveCapability(cmd.capability,cmd.version);} catch {return reject();}
         if(!await resourceAuthorized(tx,actor,ctx.teamId,cmd.resource_id) || !await resourceAuthorized(tx,delegate,ctx.teamId,cmd.resource_id)) return reject();
         await fence();
-        const grant=await tx.uocAgentGrant.create({data:{agent_id:a.id,actor_id:cmd.actor_id,team_id:ctx.teamId,capability:cmd.capability,version:cmd.version,resource_id:cmd.resource_id,expires_at:new Date(at.getTime()+cmd.ttl_seconds*1000),revoked_at:null,agent_revision:a.revision},select:{id:true,expires_at:true}});
+        const grant=await tx.uocAgentGrant.create({data:{agent_id:a.id,actor_id:cmd.actor_id,team_id:ctx.teamId,capability:cmd.capability,version:cmd.version,resource_id:cmd.resource_id,expires_at:new Date(at.getTime()+cmd.ttl_seconds*1000),revoked_at:null,agent_revision:a.revision,issuer_id:ctx.userId,membership_id:membership?.id??null,membership_revision:membership?.revision??null},select:{id:true,expires_at:true}});
         await audit(tx,"AUTHORIZED",a.id,grant.id); await audit(tx,"SUCCEEDED",a.id,grant.id);
         return response(201,{grant});
       }
       if(cmd.op==="revoke"){
-        if(a.owner_id!==ctx.userId) return reject();
+        if(!mayGrant) return reject();
         const prior=await tx.uocAgentGrant.findFirst({where:{id:cmd.grant_id,agent_id:a.id,team_id:ctx.teamId,revoked_at:null},select:{id:true}});
         if(!prior)return reject();
         await fence();
@@ -121,18 +163,27 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
       const caller=cmd.op==="approve"?await activeMember(tx,principal.userId,ctx.teamId):actor;
       if(cmd.op==="approve" && (!isTenantManager(actor)||ctx.userId===principal.userId||!await resourceAuthorized(tx,actor,ctx.teamId,cmd.resource_id)))return reject();
       const resourceAllowed=await resourceAuthorized(tx,caller,ctx.teamId,cmd.resource_id);
-      const grants=await tx.uocAgentGrant.findMany({where:{agent_id:a.id,actor_id:principal.userId,team_id:ctx.teamId,resource_id:cmd.resource_id,capability:cmd.capability,version:cmd.version,agent_revision:a.revision,revoked_at:null,expires_at:{gt:at}},select:grantFields});
+      const grants=await tx.uocAgentGrant.findMany({where:{agent_id:a.id,actor_id:principal.userId,team_id:ctx.teamId,resource_id:cmd.resource_id,capability:cmd.capability,version:cmd.version,agent_revision:a.revision,revoked_at:null,expires_at:{gt:at},membership_id:membership?.id??null,membership_revision:membership?.revision??null},select:grantFields,orderBy:{id:"asc"}});
+      let chosen:any=null;
+      for(const g of grants){
+        if(!g.issuer_id)continue;
+        const issuer=await activeMember(tx,g.issuer_id,ctx.teamId);
+        if(!issuer||(!home&&!isTenantManager(issuer))||!await resourceAuthorized(tx,issuer,ctx.teamId,cmd.resource_id))continue;
+        chosen=g;break;
+      }
+      if(!chosen)return reject();
+      const {id:grantId,issuer_id,membership_id,membership_revision,...policyGrant}=chosen;
       let input:ReturnType<typeof authorizeSyntheticCapability>;
       try {
-        input=authorizeSyntheticCapability({actor_id:principal.userId,team_id:ctx.teamId,agent_id:a.id,resource_id:cmd.resource_id,capability:cmd.capability,version:cmd.version,input:cmd.input},a,grants,resourceAllowed,at);
+        input=authorizeSyntheticCapability({actor_id:principal.userId,team_id:ctx.teamId,agent_id:a.id,resource_id:cmd.resource_id,capability:cmd.capability,version:cmd.version,input:cmd.input},a,[policyGrant],resourceAllowed,at,!home&&membership?.status==="ACTIVE");
       } catch {return reject();}
-      const key=invocationKey(principal,a.id,cmd.request_id), digest=binding(principal,cmd,a.revision,input);
+      const key=invocationKey(principal,a.id,cmd.request_id), digest=binding(principal,cmd,a.revision,grantId,input);
       const existing=await tx.uocAgentInvocation.findUnique({where:{key}});
       if(cmd.op==="propose"){
         if(capability.approval!=="HUMAN"||existing)return reject(409);
         await fence();
         await tx.uocAgentInvocation.create({data:{key,binding:digest,agent_id:a.id,actor_id:ctx.userId,team_id:ctx.teamId,status:"PENDING",expires_at:new Date(at.getTime()+300000)}});
-        await audit(tx,"AUTHORIZED");
+        await audit(tx,"AUTHORIZED",a.id,grantId);
         return response(202,{status:"PENDING",request_id:cmd.request_id});
       }
       if(cmd.op==="approve"){
@@ -140,7 +191,7 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
         await fence();
         const claim=await tx.uocAgentInvocation.updateMany({where:{key,binding:digest,status:"PENDING",expires_at:{gt:at}},data:{status:"APPROVED"}});
         if(claim.count!==1)throw Error("Invocation changed");
-        await audit(tx,"APPROVED");
+        await audit(tx,"APPROVED",a.id,grantId);
         return response(200,{status:"APPROVED"});
       }
       if(capability.approval==="HUMAN"){
@@ -153,13 +204,13 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
         await fence();
         await tx.uocAgentInvocation.create({data:{key,binding:digest,agent_id:a.id,actor_id:ctx.userId,team_id:ctx.teamId,status:"STARTED",expires_at:new Date(at.getTime()+300000)}});
       }
-      await audit(tx,"AUTHORIZED"); await audit(tx,"STARTED");
+      await audit(tx,"AUTHORIZED",a.id,grantId); await audit(tx,"STARTED",a.id,grantId);
       // Only registered pure functions run here. Never dispatch external effects
       // inside a transaction or trust model-provided execution status.
       const output=capability.output.parse(input);
       const completed=await tx.uocAgentInvocation.updateMany({where:{key,binding:digest,status:"STARTED"},data:{status:"SUCCEEDED"}});
       if(completed.count!==1)throw Error("Receipt claim lost");
-      await audit(tx,"SUCCEEDED");
+      await audit(tx,"SUCCEEDED",a.id,grantId);
       return response(200,{output,status:"SUCCEEDED",correlation_id});
     });
   } catch(error:any) {

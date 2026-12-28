@@ -5413,6 +5413,9 @@ model UocAgentGrant {
   expires_at DateTime @db.Date
   revoked_at DateTime? @db.Date
   agent_revision Int
+  issuer_id String? @db.ObjectId
+  membership_id String? @db.ObjectId
+  membership_revision Int?
   @@index([agent_id, actor_id, team_id, capability, version, resource_id])
 }
 
@@ -5458,4 +5461,17 @@ model UocWorkflowCheckpoint {
   revision Int @default(0)
   updatedAt DateTime @updatedAt @db.Date
   @@index([team_id])
+}
+
+model UocAgentMembership {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  agent_id String @db.ObjectId
+  team_id String @db.ObjectId
+  status String
+  revision Int @default(0)
+  token_hash String?
+  expires_at DateTime @db.Date
+  updatedAt DateTime @updatedAt @db.Date
+  @@unique([agent_id,team_id])
+  @@index([team_id,status])
 }

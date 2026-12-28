@@ -70,7 +70,7 @@ async function main(){
   assert.equal(concurrent.find(r=>r.status===200).body.output.text,marker);
   await expect(delegate,invoke,409);
   const reviewed='synthetic.reviewed.echo';
-  await expect(owner,{...grant,capability:reviewed},201);
+  const reviewGrant=(await expect(owner,{...grant,capability:reviewed},201)).grant;
   const request={...invoke,capability:reviewed,request_id:randomUUID()};
   await expect(delegate,request,403);
   await expect(delegate,{...request,op:'propose'},202);
@@ -82,6 +82,34 @@ async function main(){
   await expect(delegate,{...request,input:{text:'altered'}},403);
   await expect(delegate,request,200);
   await expect(delegate,request,403);
+  const stale={...request,request_id:randomUUID()};
+  await expect(delegate,{...stale,op:'propose'},202);
+  await expect(owner,{op:'revoke',agent_id:agent.id,grant_id:reviewGrant.id},200);
+  await expect(owner,{...grant,capability:reviewed},201);
+  await expect(approver,{...stale,op:'approve',actor_id:delegate.user.id},403);
+  // Explicit cross-organization enrollment requires owner and target admin.
+  await expect(owner,{op:'transition',agent_id:independent.id,status:'ACTIVE'},200);
+  const invite={op:'invite',agent_id:independent.id,target_team_id:b.id};
+  await expect(delegate,invite,403);
+  const invitation=await expect(owner,invite,201);
+  const accept={op:'accept',agent_id:independent.id,token:invitation.token};
+  await expect(delegate,accept,403);await expect(foreign,{...accept,token:'a'.repeat(64)},403);
+  const crossGrant={...grant,agent_id:independent.id,actor_id:foreign.user.id,resource_id:other.id};
+  const crossInvoke={...invoke,agent_id:independent.id,resource_id:other.id,request_id:randomUUID()};
+  await expect(foreign,crossGrant,403);
+  await expect(foreign,accept,200);
+  await expect(foreign,accept,403);
+  await expect(owner,crossGrant,403);
+  await expect(foreign,{...crossGrant,resource_id:local.id},403);
+  await expect(foreign,crossInvoke,403);
+  await expect(foreign,crossGrant,201);
+  await expect(foreign,crossInvoke,200);
+  await expect(owner,{op:'leave',agent_id:independent.id,target_team_id:b.id},200);
+  await expect(foreign,{...crossInvoke,request_id:randomUUID()},403);
+  const again=await expect(owner,invite,201);
+  await expect(foreign,{...accept,token:again.token},200);
+  await expect(foreign,{...crossInvoke,request_id:randomUUID()},403);
+  await expect(foreign,{op:'leave',agent_id:independent.id,target_team_id:b.id},200);
   // Re-check resource scope and owner identity, not just the stored grant.
   await db.crm_Leads.update({where:{id:local.id},data:{assigned_to:approver.user.id}});
   await expect(delegate,{...invoke,request_id:randomUUID()},403);
@@ -105,6 +133,6 @@ async function main(){
   assert.equal(events.filter(x=>x.actor_id===delegate.user.id&&x.decision==='SUCCEEDED').length,2);
   assert.ok(!JSON.stringify(events).includes(marker));assert.ok(!JSON.stringify(receipts).includes(marker));
   assert.equal((await db.crm_Leads.findUnique({where:{id:other.id}})).lastName,'Agent foreign');
-  console.log('Phase 4 authenticated Mongo: lifecycle, delegation, actor/resource scope, strict registry, approval binding, replay, revocation, expiry and redacted audit PASS');
+  console.log('Phase 4 authenticated Mongo: lifecycle, delegation, actor/resource scope, strict registry, approval binding, replay, revocation, expiry and redacted audit and two-party cross-organization enrollment PASS');
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());

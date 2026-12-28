@@ -4,9 +4,9 @@ const id = z.string().regex(/^[a-f0-9]{24}$/);
 const identity = z.object({id,owner_id:id,home_team_id:id,kind:z.enum(["PERSONAL","RECEPTION","SPECIALIST"]),status:z.literal("ACTIVE"),revision:z.number().int().nonnegative()}).strict();
 const grant = z.object({agent_id:id,actor_id:id,team_id:id,capability:z.string(),version:z.number().int(),resource_id:id,expires_at:z.date(),revoked_at:z.date().nullable(),agent_revision:z.number().int()}).strict();
 const request = z.object({actor_id:id,team_id:id,agent_id:id,resource_id:id,capability:z.string(),version:z.number().int(),input:z.unknown()}).strict();
-export function authorizeSyntheticCapability(raw:unknown, agent:unknown, grants:unknown[], actorResourceAuthorized:boolean, now:Date) {
+export function authorizeSyntheticCapability(raw:unknown, agent:unknown, grants:unknown[], actorResourceAuthorized:boolean, now:Date,explicitMembershipAuthorized=false) {
   const r=request.parse(raw), a=identity.parse(agent), capability=resolveCapability(r.capability,r.version);
-  if(actorResourceAuthorized!==true || !Number.isFinite(now.getTime()) || a.id!==r.agent_id || a.home_team_id!==r.team_id) throw Error("Denied");
+  if(actorResourceAuthorized!==true || !Number.isFinite(now.getTime()) || a.id!==r.agent_id || (a.home_team_id!==r.team_id && explicitMembershipAuthorized!==true)) throw Error("Denied");
   const allowed=grants.some(rawGrant=>{
     const g=grant.safeParse(rawGrant);
     if(!g.success)return false;
