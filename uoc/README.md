@@ -1,5 +1,9 @@
 # Universal Operations Core (UOC)
 
+## Phase 5 candidate — authorized 2026-12-28 AST
+
+Owner authorized Phase 5 commencement. Phase 4 baseline remains certified; its post-integration regression run 52395314306 succeeded. Phase 5 connects the original Mameyal reception Site to CRM via explicit Spanish-language approval, signed tenant-bound case intake and immutable receipt. [Candidate scope and verification](phase5/README.md). Validation pending; no production activation, live Site changes or Phase 6. Historical Phase 4 authorization statements below refer to their original checkpoint.
+
 ## Current authoritative baseline — Phase 4 certified (2026-12-28 AST)
 
 **Status: internally certified and integrated into development.** Owner authorized the integrated Phase 4 engineering build and certification. Exact validated code snapshot [`cb4ef5ca95e4d0a3a918445827064551f1b669e6`](https://github.com/absolemlee/crm-basalt/commit/cb4ef5ca95e4d0a3a918445827064551f1b669e6), retained on `uoc/phase4-agents`, fast-forwarded into `uoc/development` from `3c5c1b3416de038787e8b335f12bde93c996821b` without force or divergence. No Phase 5 authorization.

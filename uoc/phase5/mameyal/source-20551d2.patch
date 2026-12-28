@@ -1,0 +1,154 @@
+diff --git a/drizzle/0001_crm_transfer.sql b/drizzle/0001_crm_transfer.sql
+new file mode 100644
+index 0000000..404f257
+--- /dev/null
++++ b/drizzle/0001_crm_transfer.sql
+@@ -0,0 +1,8 @@
++CREATE TABLE IF NOT EXISTS crm_transfers (
++  request_id TEXT PRIMARY KEY NOT NULL,
++  owner_id TEXT NOT NULL,
++  approved_at TEXT NOT NULL,
++  status TEXT NOT NULL DEFAULT 'pending',
++  case_ref TEXT,
++  updated_at TEXT NOT NULL
++);
+diff --git a/public/app.js b/public/app.js
+index 9a4fd1d..d211ad7 100644
+--- a/public/app.js
++++ b/public/app.js
+@@ -114,12 +114,16 @@ async function inboxModal(){
+  const body=openModal('Bandeja de solicitudes');body.append(elem('p','small-note','Solicitudes confirmadas de esta cuenta, organizadas por servicio. No representan entregas a proveedores externos.'));const list=elem('div');list.append(elem('p','small-note','Cargando solicitudes…'));body.append(list);
+  try{const result=await requestJSON('/api/requests');list.replaceChildren();if(!result.requests.length){list.append(elem('p',null,'Aún no hay solicitudes. Envía un borrador revisado a la bandeja interna para crear la primera.'));return}
+  for(const r of result.requests){const row=elem('div','draft-card');const h=elem('div','request-head');h.append(elem('strong',null,r.service),elem('span','request-chip',friendlyStatus[r.status]||r.status));row.append(h,elem('div','small-note','Ref. '+r.id.slice(0,8).toUpperCase()+' · '+r.agent),elem('p',null,r.body),elem('small',null,new Date(r.created_at).toLocaleString('es-PR')));
+- const select=elem('select','modal-select');select.setAttribute('aria-label','Estado de '+r.service);for(const [value,text] of Object.entries(friendlyStatus)){const o=elem('option',null,text);o.value=value;select.append(o)}select.value=r.status;const save=elem('button','secondary','Actualizar estado');save.onclick=async()=>{save.disabled=true;try{await requestJSON('/api/requests/'+r.id,{method:'PATCH',body:JSON.stringify({status:select.value})});await inboxModal()}catch(err){status(err.message);save.disabled=false}};const edit=elem('div','link-row');edit.append(select,save);row.append(edit);list.append(row)}
++ const select=elem('select','modal-select');select.setAttribute('aria-label','Estado de '+r.service);for(const [value,text] of Object.entries(friendlyStatus)){const o=elem('option',null,text);o.value=value;select.append(o)}select.value=r.status;const save=elem('button','secondary','Actualizar estado');save.onclick=async()=>{save.disabled=true;try{await requestJSON('/api/requests/'+r.id,{method:'PATCH',body:JSON.stringify({status:select.value})});await inboxModal()}catch(err){status(err.message);save.disabled=false}};const edit=elem('div','link-row');edit.append(select,save);row.append(edit);
++ if(r.crm_status==='received'){row.append(elem('p','small-note','Recibida por CRM · '+r.crm_case_ref))}
++ else if(result.crm_ready&&r.status!=='closed'){const transfer=elem('button','secondary',r.crm_status==='pending'?'Reintentar envío a CRM':'Enviar a CRM');transfer.onclick=async()=>{if(!window.confirm('¿Confirmas enviar el texto aprobado al equipo de CRM? Se comparte una referencia seudónima; no se envían el historial ni las imágenes.'))return;transfer.disabled=true;try{const receipt=await requestJSON('/api/requests/'+r.id+'/crm',{method:'POST',body:JSON.stringify({confirmed:true})});status('CRM confirmó la recepción: '+receipt.case_ref);await inboxModal()}catch(err){status(err.message);await inboxModal()}};row.append(transfer)}
++ else if(r.crm_status==='pending'){row.append(elem('p','small-note','CRM no ha confirmado la recepción.'))}
++ list.append(row)}
+  }catch(err){list.replaceChildren(elem('p','small-note',err.message))}
+ }
+ $('inbox').onclick=inboxModal;
+ $('settings').onclick=()=>{const body=openModal('Mameyal');const menu=elem('div','modal-list');const restart=elem('button',null,'Nueva conversación');restart.onclick=()=>{closeModal();if(state.pending){status('Espera la respuesta en curso.');return;}if(state.started&&state.serverState.route!=='general'&&!confirm('¿Comenzar una nueva conversación? No se guardará el flujo en curso.'))return;state.serverState={route:'general',answers:[]};state.history=[];state.started=false;state.images=[];state.lastAssistant='';$('messages').replaceChildren();$('welcome').hidden=false;clearAttachment(true);status();$('feed').scrollTop=0;};
+-const share=elem('button',null,'Compartir enlace o código QR');share.onclick=shareModal;const drafts=elem('button',null,'Mis borradores');drafts.onclick=draftsModal;const install=elem('button',null,'Instalar Mameyal en mi dispositivo');install.onclick=async()=>{if(state.installPrompt){await state.installPrompt.prompt();await state.installPrompt.userChoice;state.installPrompt=null;closeModal()}else{const x=openModal('Instalar Mameyal');x.append(elem('p',null,'Abre el menú de tu navegador y busca “Instalar aplicación” o “Añadir a pantalla de inicio”. En iPhone o iPad, utiliza Compartir en Safari y selecciona “Añadir a pantalla de inicio”.'));x.append(elem('p','small-note','La disponibilidad varía según el navegador y el modo de acceso.'))}};const inbox=elem('button',null,'Bandeja de solicitudes');inbox.onclick=inboxModal;menu.append(restart,inbox,share,drafts,install);body.append(menu,elem('div','divider'),elem('p','small-note','La recepción funciona en el servidor; utiliza OpenAI cuando la credencial está configurada y, si no, rutas guiadas. La bandeja conserva las solicitudes que confirmas. No se activan publicaciones, CRM externos ni telecomunicaciones.'))};
++const share=elem('button',null,'Compartir enlace o código QR');share.onclick=shareModal;const drafts=elem('button',null,'Mis borradores');drafts.onclick=draftsModal;const install=elem('button',null,'Instalar Mameyal en mi dispositivo');install.onclick=async()=>{if(state.installPrompt){await state.installPrompt.prompt();await state.installPrompt.userChoice;state.installPrompt=null;closeModal()}else{const x=openModal('Instalar Mameyal');x.append(elem('p',null,'Abre el menú de tu navegador y busca “Instalar aplicación” o “Añadir a pantalla de inicio”. En iPhone o iPad, utiliza Compartir en Safari y selecciona “Añadir a pantalla de inicio”.'));x.append(elem('p','small-note','La disponibilidad varía según el navegador y el modo de acceso.'))}};const inbox=elem('button',null,'Bandeja de solicitudes');inbox.onclick=inboxModal;menu.append(restart,inbox,share,drafts,install);body.append(menu,elem('div','divider'),elem('p','small-note','La recepción funciona en el servidor; utiliza OpenAI cuando la credencial está configurada y, si no, rutas guiadas. La bandeja conserva las solicitudes que confirmas. El traslado al CRM requiere configuración y una confirmación adicional. No se activan publicaciones ni telecomunicaciones.'))};
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();state.installPrompt=e});
+ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+ updateCount();
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index a44de43..c21dfa7 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
+ import {DatabaseSync} from 'node:sqlite';
+ const code=await readFile('dist/server/index.js','utf8');
+ const {default:worker,guided,cleanInput,classify}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+-const db=new DatabaseSync(':memory:');db.exec(await readFile('drizzle/0000_reception.sql','utf8'));
++const db=new DatabaseSync(':memory:');db.exec(await readFile('drizzle/0000_reception.sql','utf8'));db.exec(await readFile('drizzle/0001_crm_transfer.sql','utf8'));
+ class Statement{
+  constructor(s){this.s=s;this.a=[]} bind(...a){this.a=a;return this}
+  async first(){return db.prepare(this.s).get(...this.a)||null}
+@@ -35,3 +35,33 @@ try{r=(await call('/api/reception','POST',{text:'Quiero enviar una noticia',cont
+  globalThis.fetch=async()=>new Response('test failure',{status:401});r=(await call('/api/reception','POST',{text:'Quiero vender una nevera',context:'general'},'owner',{...env,OPENAI_API_KEY:'test-only'}))[1];assert.equal(r.mode,'guided');assert.match(r.notice,/OpenAI/);
+ }finally{globalThis.fetch=orig}
+ console.log('PASS: static assets; authorization; seven-route reception; multi-turn service routing; review queue; idempotency; status updates; user isolation; mock OpenAI schema and fallback. No external provider call made.');
++
++const crmEnv={...env,MAMEYAL_CRM_URL:'https://crm.test.invalid/api/uoc/reception/intake',MAMEYAL_CRM_KEY_ID:'test-key',MAMEYAL_CRM_KEY:'11'.repeat(32),MAMEYAL_CRM_SUBJECT_KEY:'22'.repeat(32)};
++const {createHmac}=await import('node:crypto');
++const endpoint='/api/requests/'+id+'/crm';
++let sends=0,firstPayload;
++globalThis.fetch=async (target,options)=>{
++ assert.equal(target,crmEnv.MAMEYAL_CRM_URL);assert.equal(options.redirect,'error');sends++;
++ const p=JSON.parse(options.body);assert.equal(p.request_id,id);assert.equal(p.body,body.body);
++ assert.equal(p.confirmed,true);assert.equal(p.source_id,'appgprj_6b2fc93fc42481918abb3a08a585df4f');
++ assert.equal(Object.keys(p).sort().join(','),'approved_at,body,confirmed,context,request_id,route,source_id,subject_ref,version');
++ assert.equal(p.subject_ref,createHmac('sha256',Buffer.from(crmEnv.MAMEYAL_CRM_SUBJECT_KEY,'hex')).update(p.source_id+'\nowner').digest('hex'));
++ assert.equal(options.headers['x-uoc-signature'],createHmac('sha256',Buffer.from(crmEnv.MAMEYAL_CRM_KEY,'hex')).update(['mameyal.crm.v1','test-key',options.headers['x-uoc-timestamp'],options.body].join('\n')).digest('hex'));
++ if(!firstPayload){firstPayload=options.body;return new Response('offline',{status:503});}
++ assert.equal(options.body,firstPayload);
++ return Response.json({request_id:id,case_ref:'MR-'+'A'.repeat(24),status:'received'},{status:201});
++};
++try{
++ assert.equal((await call(endpoint,'POST',{confirmed:true}))[0],503);
++ assert.equal((await call(endpoint,'POST',{confirmed:false},'owner',crmEnv))[0],400);
++ assert.equal((await call(endpoint,'POST',{confirmed:true,team_id:'spoof'},'owner',crmEnv))[0],400);
++ assert.equal((await call(endpoint,'POST',{confirmed:true},'other',crmEnv))[0],404);
++ assert.equal((await worker.fetch(new Request('https://test.invalid'+endpoint,{method:'POST',headers:{origin:'https://evil.invalid','oai-authenticated-user-id':'owner','content-type':'application/json'},body:'{"confirmed":true}'}),crmEnv)).status,403);
++ assert.equal(sends,0);assert.equal((await call(endpoint,'POST',{confirmed:true},'owner',crmEnv))[0],503);
++ assert.equal((await call('/api/requests','GET',undefined,'owner',crmEnv))[1].requests[0].crm_status,'pending');
++ assert.equal((await call(endpoint,'POST',{confirmed:true},'owner',crmEnv))[1].status,'received');
++ assert.equal((await call(endpoint,'POST',{confirmed:true},'owner',crmEnv))[1].case_ref,'MR-'+'A'.repeat(24));assert.equal(sends,2);
++ assert.equal(db.prepare("SELECT count(*) n FROM request_events WHERE kind='crm_transfer_received'").get().n,1);
++ assert.equal((await call('/api/requests','GET',undefined,'other',crmEnv))[1].requests.length,0);
++}finally{globalThis.fetch=orig;}
++console.log('PASS: CRM explicit confirmation, disabled configuration, owner and origin isolation, exact HMAC, pseudonym, failed-delivery retry, stable payload, idempotent receipt and transfer audit (mock transport).');
+diff --git a/server/worker.mjs b/server/worker.mjs
+index 0ecf25a..d548b26 100644
+--- a/server/worker.mjs
++++ b/server/worker.mjs
+@@ -58,6 +58,51 @@ function auth(request){return request.headers.get('oai-authenticated-user-id')||
+ const writeOriginOK=(request,url)=>!request.headers.get('origin')||request.headers.get('origin')===url.origin;
+ async function parse(request){const length=Number(request.headers.get('content-length')||0);if(length>4_500_000)throw new Error('too_large');const raw=await request.text();if(raw.length>4_500_000)throw new Error('too_large');return JSON.parse(raw)}
+ async function usage(env,user){if(!env.DB)return false;const day=new Date().toISOString().slice(0,10);const row=await env.DB.prepare('INSERT INTO reception_usage (owner_id, day, calls) VALUES (?, ?, 1) ON CONFLICT(owner_id, day) DO UPDATE SET calls = calls + 1 WHERE calls < ? RETURNING calls').bind(user,day,DAILY_LIMIT).first();return !!row}
++const CRM_SOURCE='appgprj_6b2fc93fc42481918abb3a08a585df4f';
++const HEX=/^[a-f0-9]{64}$/;
++const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
++function crmReady(env){
++ try{const u=new URL(env.MAMEYAL_CRM_URL);return !!env.DB&&u.protocol==='https:'&&u.pathname==='/api/uoc/reception/intake'&&!u.username&&!u.password&&!u.search&&!u.hash&&/^[-a-zA-Z0-9_]{1,64}$/.test(env.MAMEYAL_CRM_KEY_ID||'')&&HEX.test(env.MAMEYAL_CRM_KEY||'')&&HEX.test(env.MAMEYAL_CRM_SUBJECT_KEY||'')&&env.MAMEYAL_CRM_KEY!==env.MAMEYAL_CRM_SUBJECT_KEY}catch{return false}
++}
++async function hmac(key,message){
++ const material=Uint8Array.from(key.match(/../g),x=>parseInt(x,16));
++ const imported=await crypto.subtle.importKey('raw',material,{name:'HMAC',hash:'SHA-256'},false,['sign']);
++ return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',imported,new TextEncoder().encode(message))),x=>x.toString(16).padStart(2,'0')).join('');
++}
++async function transferCRM(request,env,user,id){
++ if(!crmReady(env))return json({error:'CRM no está configurado.'},503);
++ let input;try{input=await parse(request)}catch{return json({error:'Confirmación inválida.'},400)}
++ if(input?.confirmed!==true||Object.keys(input).length!==1)return json({error:'Confirma el traslado del texto aprobado.'},400);
++ const row=await env.DB.prepare('SELECT id,route,context,body,status FROM service_requests WHERE id=? AND owner_id=?').bind(id,user).first();
++ if(!row)return json({error:'Solicitud no encontrada.'},404);
++ const prior=await env.DB.prepare('SELECT approved_at,status,case_ref FROM crm_transfers WHERE request_id=? AND owner_id=?').bind(id,user).first();
++ if(prior?.status==='received')return json({request_id:id,case_ref:prior.case_ref,status:'received'});
++ if(!['pending_review','in_review'].includes(row.status))return json({error:'La solicitud está cerrada.'},409);
++ const now=new Date().toISOString();
++ await env.DB.batch([
++  env.DB.prepare('INSERT OR IGNORE INTO crm_transfers(request_id,owner_id,approved_at,status,updated_at) VALUES(?,?,?,?,?)').bind(id,user,now,'pending',now),
++  env.DB.prepare('INSERT OR IGNORE INTO request_events(id,request_id,owner_id,kind,created_at) VALUES(?,?,?,?,?)').bind('crm-confirmed:'+id,id,user,'crm_transfer_confirmed',now)
++ ]);
++ const record=await env.DB.prepare('SELECT approved_at,status,case_ref FROM crm_transfers WHERE request_id=? AND owner_id=?').bind(id,user).first();
++ if(!record)return json({error:'No se pudo registrar la confirmación.'},503);
++ if(record.status==='received')return json({request_id:id,case_ref:record.case_ref,status:'received'});
++ try{
++  const subject_ref=await hmac(env.MAMEYAL_CRM_SUBJECT_KEY,CRM_SOURCE+'\n'+user);
++  const raw=JSON.stringify({version:1,source_id:CRM_SOURCE,request_id:id,subject_ref,route:row.route,context:row.context,body:row.body,approved_at:record.approved_at,confirmed:true});
++  const ts=String(Math.floor(Date.now()/1000));
++  const signature=await hmac(env.MAMEYAL_CRM_KEY,['mameyal.crm.v1',env.MAMEYAL_CRM_KEY_ID,ts,raw].join('\n'));
++  const response=await fetch(env.MAMEYAL_CRM_URL,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json','x-uoc-key-id':env.MAMEYAL_CRM_KEY_ID,'x-uoc-timestamp':ts,'x-uoc-signature':signature},body:raw});
++  if(!response.ok)throw Error('Intake rejected');
++  const receipt=await response.json();
++  if(receipt.request_id!==id||receipt.status!=='received'||!/^MR-[A-F0-9]{24}$/.test(receipt.case_ref||''))throw Error('Invalid receipt');
++  await env.DB.batch([
++   env.DB.prepare('UPDATE crm_transfers SET status=?,case_ref=?,updated_at=? WHERE request_id=? AND owner_id=?').bind('received',receipt.case_ref,new Date().toISOString(),id,user),
++   env.DB.prepare('INSERT OR IGNORE INTO request_events(id,request_id,owner_id,kind,created_at) VALUES(?,?,?,?,?)').bind('crm-received:'+id,id,user,'crm_transfer_received',new Date().toISOString())
++  ]);
++  return json({request_id:id,case_ref:receipt.case_ref,status:'received'});
++ }catch{return json({error:'CRM no confirmó la recepción. Puedes intentar de nuevo con la misma solicitud.',status:'pending'},503)}
++}
++
+ async function api(request,env,url){
+  const user=auth(request);if(!user)return json({error:'Inicia sesión para acceder a este prototipo.'},401);
+  const method=request.method;
+@@ -87,9 +132,11 @@ async function api(request,env,url){
+  }
+  if(url.pathname==='/api/requests'&&method==='GET'){
+    if(!env.DB)return json({error:'La bandeja no está disponible.'},503);
+-   const {results=[]}=await env.DB.prepare('SELECT id,route,context,body,status,created_at,updated_at FROM service_requests WHERE owner_id=? ORDER BY created_at DESC LIMIT 100').bind(user).all();
+-   return json({requests:results.map(r=>({...r,service:ROUTES[r.route]?.label||r.route,agent:ROUTES[r.route]?.agent||'Revisión'}))});
++   const {results=[]}=await env.DB.prepare('SELECT r.id,r.route,r.context,r.body,r.status,r.created_at,r.updated_at,t.status AS crm_status,t.case_ref AS crm_case_ref FROM service_requests r LEFT JOIN crm_transfers t ON t.request_id=r.id AND t.owner_id=r.owner_id WHERE r.owner_id=? ORDER BY r.created_at DESC LIMIT 100').bind(user).all();
++   return json({crm_ready:crmReady(env),requests:results.map(r=>({...r,service:ROUTES[r.route]?.label||r.route,agent:ROUTES[r.route]?.agent||'Revisión'}))});
+  }
++ const crmMatch=url.pathname.match(/^\/api\/requests\/([0-9a-f-]{36})\/crm$/i);
++ if(crmMatch&&method==='POST'&&UUID.test(crmMatch[1]))return transferCRM(request,env,user,crmMatch[1]);
+  const match=url.pathname.match(/^\/api\/requests\/([0-9a-f-]{36})$/i);
+  if(match&&method==='PATCH'){
+    if(!env.DB)return json({error:'La bandeja no está disponible.'},503);let body;try{body=await parse(request)}catch{return json({error:'Solicitud inválida.'},400)}

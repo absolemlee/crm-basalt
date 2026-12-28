@@ -8,7 +8,7 @@ import { systemLogger } from "@/lib/logger";
 
 // Helper: Generate next case number
 async function generateCaseNumber(teamId?: string): Promise<string> {
-    const where: any = {};
+    const where: any = { case_number: { startsWith: "CS-" } };
     if (teamId) where.team_id = teamId;
 
     const lastCase = await (prismadb as any).crm_Cases.findFirst({

@@ -29,6 +29,8 @@ export const TENANT_MODEL_RELATIONS: Record<string, string> = {
   TeamEmailConfig: "assigned_team",
   TeamSmsConfig: "assigned_team",
   ValidationRule: "assigned_team",
+  UocReceptionBinding: "",
+  UocReceptionReceipt: "",
   crm_Accounts: "assigned_team",
   crm_Accounts_Tasks: "assigned_team",
   crm_Agentic_Actions: "",

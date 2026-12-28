@@ -5475,3 +5475,40 @@ model UocAgentMembership {
   @@unique([agent_id,team_id])
   @@index([team_id,status])
 }
+
+
+// Phase 5: service principal authorization and immutable reception receipt.
+model UocReceptionBinding {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  key_id String @unique
+  source_id String
+  team_id String @db.ObjectId
+  agent_id String @db.ObjectId
+  owner_id String @db.ObjectId
+  agent_revision Int
+  status String @default("DISABLED")
+  expires_at DateTime @db.Date
+  fence Int @default(0)
+  createdAt DateTime @default(now()) @db.Date
+  updatedAt DateTime @updatedAt @db.Date
+  @@index([team_id, agent_id])
+}
+
+model UocReceptionReceipt {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  source_id String
+  request_id String
+  subject_ref String
+  payload_hash String
+  route String
+  context String
+  approved_at DateTime @db.Date
+  team_id String @db.ObjectId
+  agent_id String @db.ObjectId
+  case_id String @db.ObjectId
+  case_ref String
+  createdAt DateTime @default(now()) @db.Date
+  @@unique([source_id,request_id])
+  @@index([team_id,createdAt])
+  @@index([team_id,case_id])
+}
