@@ -89,7 +89,7 @@ async function main(){
  const storedR=await db.crm_Portal_Recipient.findUnique({where:{id:rid}});assert.equal(storedR.access_token,tokenDigest(token));
  const records=await(await expect(admin.req,rec+'?portalId='+p.id,'GET',null,200)).json();assert.equal(records.recipients[0].access_token,undefined);
  const foreignR=await db.crm_Portal_Recipient.create({data:{portal:q.id,lead:otherLead.id,email:otherLead.email,access_token:suffix()}});
- const msg={portalId:p.id,subject:'Local message',bodyText:'Synthetic private message',recipientIds:[rid]};
+ const msg={portalId:p.id,subject:'Local message',bodyText:'Synthetic private message <img src=x onerror=alert(1)>',recipientIds:[rid]};
  await expect(admin.req,message,'POST',{...msg,recipientIds:[foreignR.id]},404);
  await expect(admin.req,message,'POST',{...msg,sendSms:true},409);
  assert.equal(await db.crm_Portal_Message.count({where:{portal:p.id}}),0);
@@ -98,19 +98,28 @@ async function main(){
  await db.crm_Portal_Message_Recipient.create({data:{message:wrong.id,recipient:rid}});
  assert.equal((await publicMessage(p.portal_slug,token)).message.id,m.id);assert.equal(await publicMessage(q.portal_slug,token),null);assert.equal(await publicMessage(p.portal_slug,storedR.access_token),null);
  const page=await expect(client(),"/portal/"+p.portal_slug+"/m/"+token,"GET",null,200);const html=await page.text();assert.match(html,/Synthetic private message/);assert.ok(!html.includes("Foreign secret"));
- // Next App Router may already have streamed the page shell before notFound().
- // Require the actual denial UI AND absence of protected data, not merely a status.
+ assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);
+ assert.ok(!html.includes("<img")&&!html.includes("<script")&&!html.includes(token)&&!html.includes(storedR.access_token)&&!html.includes(lead.email));
+ const protectiveHeaders=res=>{
+  assert.match(res.headers.get('cache-control')||'',/no-store/);
+  assert.equal(res.headers.get('referrer-policy'),'no-referrer');
+  assert.match(res.headers.get('x-robots-tag')||'',/noindex/);
+  assert.match(res.headers.get('content-security-policy')||'',/default-src 'none'/);
+ };
+ protectiveHeaders(page);
+ // Authenticated content is buffered in the route handler; denied links must return HTTP 404 before rendering.
  const deniedPage=async(slug,bearer)=>{
   const res=await client()("/portal/"+slug+"/m/"+bearer);
-  assert.ok([404,200].includes(res.status),"Unexpected portal denial HTTP status "+res.status);
+  assert.equal(res.status,404,"Unexpected portal denial HTTP status");
+  protectiveHeaders(res);
   const body=await res.text();
   assert.match(body,/<main[^>]*data-uoc-portal-denied="true"/,"Missing portal denial UI");
   assert.match(body,/This message link is unavailable/);
   assert.match(body,/<meta[^>]*name="robots"[^>]*content="[^"]*noindex/);
-  for(const secret of [msg.subject,msg.bodyText,wrong.subject,lead.email,storedR.access_token]){
-   // The requested path may be echoed in framework navigation metadata; do not count input itself as a disclosure.
-   if(secret!==bearer)assert.ok(!body.includes(secret),"Protected message or recipient material leaked in denied response");
+  for(const secret of [msg.subject,"Synthetic private message",wrong.subject,lead.email,storedR.access_token]){
+   assert.ok(!body.includes(secret),"Protected message or recipient material leaked in denied response");
   }
+  assert.ok(!body.includes(bearer)&&!body.includes("<script")&&!body.includes("<img"));
  };
  await deniedPage(q.portal_slug,token);
  await deniedPage(p.portal_slug,storedR.access_token);
@@ -121,7 +130,7 @@ async function main(){
  await expect(admin.req,notify,'POST',{portalId:p.id,messageId:m.id,recipientIds:[rid]},409);
  const link=await db.crm_Portal_Message_Recipient.findUnique({where:{message_recipient:{message:m.id,recipient:rid}}});assert.equal(link.sms_sent,false);
  const rotated=await(await expect(admin.req,rec,'POST',{portalId:p.id,rotateRecipientId:rid},200)).json();
- assert.equal(await publicMessage(p.portal_slug,token),null);await deniedPage(p.portal_slug,token);assert.equal((await publicMessage(p.portal_slug,rotated.issued[0].token)).message.id,m.id);
+ assert.equal(await publicMessage(p.portal_slug,token),null);await deniedPage(p.portal_slug,token);assert.equal((await publicMessage(p.portal_slug,rotated.issued[0].token)).message.id,m.id);const renewed=await expect(client(),"/portal/"+p.portal_slug+"/m/"+rotated.issued[0].token,"GET",null,200);protectiveHeaders(renewed);assert.match(await renewed.text(),/Synthetic private message/);
  await expect(foreign.req,rec+'?recipientId='+rid,'DELETE',null,404);
  await expect(admin.req,rec+'?recipientId='+rid,'DELETE',null,200);
  assert.equal(await publicMessage(p.portal_slug,rotated.issued[0].token),null);await deniedPage(p.portal_slug,rotated.issued[0].token);
