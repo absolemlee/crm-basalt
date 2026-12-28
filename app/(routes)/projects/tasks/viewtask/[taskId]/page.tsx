@@ -1,5 +1,6 @@
 import { getTask } from "@/actions/projects/get-task";
 import React from "react";
+import {notFound} from "next/navigation";
 import moment from "moment";
 
 import { getDocuments } from "@/actions/documents/get-documents";
@@ -42,6 +43,7 @@ const TaskPage = async (props: TaskPageProps) => {
 
   const { taskId } = params;
   const task: any = await getTask(taskId);
+  if (!task) notFound();
   const taskDocuments: any = await getTaskDocuments(taskId);
   const documents: any = await getDocuments();
   const comments: any = await getTaskComments(taskId);

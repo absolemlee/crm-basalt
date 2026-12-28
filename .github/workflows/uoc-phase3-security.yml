@@ -297,6 +297,11 @@ jobs:
         if: steps.publicboundary.outcome == 'success'
         continue-on-error: true
         run: docker compose exec -T app node --import tsx uoc/dev/project-boundary-smoke.cjs
+      - name: Project task and standalone authorization regression
+        id: projecttasks
+        if: steps.projectboundary.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node --import tsx uoc/dev/project-task-smoke.cjs
       - name: Security and acceptance gate
         if: always()
         env:
@@ -336,6 +341,7 @@ jobs:
           PROMPTBOUNDARY: ${{ steps.promptboundary.outcome }}
           RESETBOUNDARY: ${{ steps.resetboundary.outcome }}
           FORMBOUNDARY: ${{ steps.formboundary.outcome }}
+          PROJECTTASKS: ${{ steps.projecttasks.outcome }}
           PROJECTBOUNDARY: ${{ steps.projectboundary.outcome }}
           PUBLICBOUNDARY: ${{ steps.publicboundary.outcome }}
           DELEGATEDOAUTH: ${{ steps.delegatedoauth.outcome }}
@@ -347,10 +353,10 @@ jobs:
           fs.mkdirSync('/tmp/uoc-consolidated',{recursive:true});
           function audit(n){try{return JSON.parse(fs.readFileSync('/tmp/uoc-consolidated/'+n+'.json','utf8')).metadata.vulnerabilities||null}catch{return null}}
           const a=audit('after'), p=audit('after-production');
-          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,mailboxoauth:process.env.MAILBOXOAUTH,inbound:process.env.INBOUND,outbound:process.env.OUTBOUND,manual:process.env.MANUAL,campaignmanifest:process.env.CAMPAIGNMANIFEST,leadconversion:process.env.LEADCONVERSION,directmessaging:process.env.DIRECTMESSAGING,voiceboundary:process.env.VOICEBOUNDARY,smsdispatch:process.env.SMSDISPATCH,voicedispatch:process.env.VOICEDISPATCH,portalboundary:process.env.PORTALBOUNDARY,previewboundary:process.env.PREVIEWBOUNDARY,storageboundary:process.env.STORAGEBOUNDARY,documentboundary:process.env.DOCUMENTBOUNDARY,brandboundary:process.env.BRANDBOUNDARY,promptboundary:process.env.PROMPTBOUNDARY,resetboundary:process.env.RESETBOUNDARY,formboundary:process.env.FORMBOUNDARY,v1boundary:process.env.V1BOUNDARY,v1records:process.env.V1RECORDS,delegatedoauth:process.env.DELEGATEDOAUTH,publicboundary:process.env.PUBLICBOUNDARY,projectboundary:process.env.PROJECTBOUNDARY,audit:a,productionAudit:p};
+          const result={install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,mailboxoauth:process.env.MAILBOXOAUTH,inbound:process.env.INBOUND,outbound:process.env.OUTBOUND,manual:process.env.MANUAL,campaignmanifest:process.env.CAMPAIGNMANIFEST,leadconversion:process.env.LEADCONVERSION,directmessaging:process.env.DIRECTMESSAGING,voiceboundary:process.env.VOICEBOUNDARY,smsdispatch:process.env.SMSDISPATCH,voicedispatch:process.env.VOICEDISPATCH,portalboundary:process.env.PORTALBOUNDARY,previewboundary:process.env.PREVIEWBOUNDARY,storageboundary:process.env.STORAGEBOUNDARY,documentboundary:process.env.DOCUMENTBOUNDARY,brandboundary:process.env.BRANDBOUNDARY,promptboundary:process.env.PROMPTBOUNDARY,resetboundary:process.env.RESETBOUNDARY,formboundary:process.env.FORMBOUNDARY,v1boundary:process.env.V1BOUNDARY,v1records:process.env.V1RECORDS,delegatedoauth:process.env.DELEGATEDOAUTH,publicboundary:process.env.PUBLICBOUNDARY,projectboundary:process.env.PROJECTBOUNDARY,projecttasks:process.env.PROJECTTASKS,audit:a,productionAudit:p};
           fs.writeFileSync('/tmp/uoc-consolidated/acceptance.json',JSON.stringify(result,null,2));
           console.log('Acceptance:',JSON.stringify(result));
-          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox,result.mailboxoauth,result.inbound,result.outbound,result.manual,result.campaignmanifest,result.leadconversion,result.directmessaging,result.voiceboundary,result.smsdispatch,result.voicedispatch,result.portalboundary,result.previewboundary,result.storageboundary,result.documentboundary,result.brandboundary,result.promptboundary,result.resetboundary,result.formboundary,result.v1boundary,result.v1records,result.delegatedoauth,result.publicboundary,result.projectboundary].some(x=>x!=='success'))process.exit(1);
+          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox,result.mailboxoauth,result.inbound,result.outbound,result.manual,result.campaignmanifest,result.leadconversion,result.directmessaging,result.voiceboundary,result.smsdispatch,result.voicedispatch,result.portalboundary,result.previewboundary,result.storageboundary,result.documentboundary,result.brandboundary,result.promptboundary,result.resetboundary,result.formboundary,result.v1boundary,result.v1records,result.delegatedoauth,result.publicboundary,result.projectboundary,result.projecttasks].some(x=>x!=='success'))process.exit(1);
           NODE
       - uses: actions/upload-artifact@v4
         if: always()
