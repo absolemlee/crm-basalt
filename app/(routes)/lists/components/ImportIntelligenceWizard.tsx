@@ -59,6 +59,9 @@ type PreviewStats = {
 };
 
 type PreviewResponse = {
+  reviewId: string;
+  reviewRows: unknown[];
+  expiresAt: string;
   poolId: string | null;
   poolName?: string;
   poolMode: "new" | "existing";
@@ -189,49 +192,7 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
       setMappings(data.mappings);
       setStep("cartography");
 
-      // 2. Run AI analysis in background (non-blocking)
-      setAiLoading(true);
-      fetch("/api/crm/leads/pools/import/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          headers: data.headers,
-          sampleRows: data.sampleRows,
-          mappings: data.mappings,
-          totalRows: data.totalRows,
-        }),
-      })
-        .then(r => r.json())
-        .then((analysis: AiAnalysis) => {
-          setAiAnalysis(analysis);
-          // Auto-apply AI mapping suggestions for unmapped columns
-          if (analysis.mappingSuggestions?.length) {
-            setMappings(prev => {
-              const updated = [...prev];
-              for (const suggestion of analysis.mappingSuggestions) {
-                const idx = updated.findIndex(m => m.csvHeader === suggestion.csvHeader && !m.crmField);
-                if (idx >= 0) {
-                  const allFields = [...(data.crmFields.account || []), ...(data.crmFields.contact || [])];
-                  const field = allFields.find(f => f.key === suggestion.suggestedField);
-                  const group = data.crmFields.account.some(f => f.key === suggestion.suggestedField) ? "account" as const :
-                    data.crmFields.contact.some(f => f.key === suggestion.suggestedField) ? "contact" as const : null;
-                  if (field) {
-                    updated[idx] = {
-                      ...updated[idx],
-                      crmField: suggestion.suggestedField,
-                      crmFieldLabel: field.label,
-                      fieldGroup: group,
-                      confidence: 70,
-                    };
-                  }
-                }
-              }
-              return updated;
-            });
-          }
-        })
-        .catch(() => { /* AI analysis is optional */ })
-        .finally(() => setAiLoading(false));
+      setAiAnalysis(null); setAiLoading(false);
 
     } catch (e: any) {
       setError(e?.message || "Failed to scan file");
@@ -281,120 +242,18 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
 
   const commitImport = async () => {
     if (!preview) return;
-    setSubmitting(true);
-    setError(null);
-
-    const allCreateCandidates = preview.creates?.candidates || [];
-    const allCreateContacts = preview.creates?.contacts || [];
-    const allUpdateCandidates = preview.updates?.candidates || [];
-    const allUpdateContacts = preview.updates?.contacts || [];
-
-    const totalRecords = allCreateCandidates.length + allCreateContacts.length +
-      allUpdateCandidates.length + allUpdateContacts.length;
-
-    const BATCH_SIZE = 200;
-
-    // Helper to chunk an array
-    const chunk = <T,>(arr: T[], size: number): T[][] => {
-      const chunks: T[][] = [];
-      for (let i = 0; i < arr.length; i += size) chunks.push(arr.slice(i, i + size));
-      return chunks;
-    };
-
-    // Build ordered batches: each batch is a subset of creates/updates
-    type BatchPayload = {
-      createCandidates: any[];
-      createContacts: any[];
-      updateCandidates: any[];
-      updateContacts: any[];
-    };
-
-    const batches: BatchPayload[] = [];
-    const ccChunks = chunk(allCreateCandidates, BATCH_SIZE);
-    const ctChunks = chunk(allCreateContacts, BATCH_SIZE);
-    const ucChunks = chunk(allUpdateCandidates, BATCH_SIZE);
-    const utChunks = chunk(allUpdateContacts, BATCH_SIZE);
-
-    const maxChunks = Math.max(ccChunks.length, ctChunks.length, ucChunks.length, utChunks.length, 1);
-    for (let i = 0; i < maxChunks; i++) {
-      batches.push({
-        createCandidates: ccChunks[i] || [],
-        createContacts: ctChunks[i] || [],
-        updateCandidates: ucChunks[i] || [],
-        updateContacts: utChunks[i] || [],
-      });
-    }
-
-    let completedRecords = 0;
-    setCommitProgress(`Writing records... 0 / ${totalRecords}`);
-    let resolvedPoolId = preview.poolId ?? undefined;
-    let lastResult: CommitResponse | null = null;
-
+    setSubmitting(true); setError(null);
     try {
-      for (let batchIdx = 0; batchIdx < batches.length; batchIdx++) {
-        const batch = batches[batchIdx];
-        const batchRecordCount = batch.createCandidates.length + batch.createContacts.length +
-          batch.updateCandidates.length + batch.updateContacts.length;
-
-        const payload: any = {
-          creates: { candidates: batch.createCandidates, contacts: batch.createContacts },
-          updates: { candidates: batch.updateCandidates, contacts: batch.updateContacts },
-        };
-
-        // First batch carries pool creation metadata
-        if (batchIdx === 0) {
-          if (resolvedPoolId) {
-            payload.poolId = resolvedPoolId;
-          } else {
-            payload.poolName = preview.poolMode === "new" ? (preview.poolName || newPoolName) : undefined;
-            payload.poolDescription = preview.poolMode === "new" ? (newPoolDescription || undefined) : undefined;
-          }
-        } else {
-          // Subsequent batches always use the resolved poolId
-          payload.poolId = resolvedPoolId;
-        }
-
-        const res = await fetch("/api/crm/leads/pools/import/commit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-
-        if (!res.ok) {
-          // Handle non-JSON responses (e.g., Cloudflare 504 HTML pages)
-          const contentType = res.headers.get("content-type") || "";
-          let errorMsg = `Batch ${batchIdx + 1}/${batches.length} failed (HTTP ${res.status})`;
-          if (contentType.includes("application/json")) {
-            try { errorMsg = (await res.json()).message || errorMsg; } catch {}
-          } else {
-            const text = await res.text();
-            if (text.includes("Gateway time-out") || text.includes("504")) {
-              errorMsg = `Server timeout on batch ${batchIdx + 1}/${batches.length}. Try again — already committed records are saved.`;
-            }
-          }
-          throw new Error(errorMsg);
-        }
-
-        const result = await res.json();
-        lastResult = result;
-
-        // Capture the pool ID from the first batch for subsequent batches
-        if (result.poolId) resolvedPoolId = result.poolId;
-
-        completedRecords += batchRecordCount;
-        setCommitProgress(`Writing records... ${Math.min(completedRecords, totalRecords)} / ${totalRecords}`);
-      }
-
-      setCommitResult(lastResult as CommitResponse);
-      setCommitProgress(null);
+      const res = await fetch("/api/crm/leads/pools/import/commit", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewId: preview.reviewId, reviewRows: preview.reviewRows }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(()=>({}))).error || "Import rejected; preview again");
+      setCommitResult(await res.json());
       setStep("syndication");
-      if (onCommitted) onCommitted();
-    } catch (e: any) {
-      setError(e?.message || "Failed to commit import");
-      setCommitProgress(null);
-    } finally {
-      setSubmitting(false);
-    }
+      onCommitted?.();
+    } catch(e: any) { setError(e?.message || "Failed to commit import"); }
+    finally { setSubmitting(false); }
   };
 
   const reset = () => {
@@ -461,7 +320,7 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
     <motion.div key="step-source" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6">
       <div className="text-center mb-4">
         <h3 className="text-xl font-bold text-white mb-1">Source Intelligence</h3>
-        <p className="text-zinc-500 text-sm">Configure your target destination and upload source data. AI will auto-detect your schema.</p>
+        <p className="text-zinc-500 text-sm">Configure your target destination and upload source data. Local CSV column matching; up to 50 rows and 128 KiB.</p>
       </div>
 
       {/* Destination Config */}
@@ -508,21 +367,21 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
           file ? "bg-emerald-500/5 border-emerald-500/30" : "bg-zinc-900/50 border-zinc-800 hover:border-indigo-500/40 hover:bg-zinc-900/80"
         )}
       >
-        <input type="file" ref={fileInputRef} accept=".csv,.xlsx" className="hidden" onChange={onFileChange} />
+        <input type="file" ref={fileInputRef} accept=".csv" className="hidden" onChange={onFileChange} />
         {file ? (
           <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="text-center space-y-2">
             <div className="w-14 h-14 rounded-full bg-emerald-500/10 flex items-center justify-center mx-auto border border-emerald-500/20">
               <CheckCircle2 className="w-7 h-7 text-emerald-400" />
             </div>
             <p className="text-emerald-400 font-bold">{file.name}</p>
-            <p className="text-zinc-600 text-xs font-medium">{(file.size / 1024).toFixed(1)} KB · Ready for AI scan</p>
+            <p className="text-zinc-600 text-xs font-medium">{(file.size / 1024).toFixed(1)} KB · Ready for local scan</p>
             <Button variant="ghost" size="sm" className="text-[10px] text-zinc-500 h-6 hover:text-red-400" onClick={(e) => { e.stopPropagation(); setFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>Replace</Button>
           </motion.div>
         ) : (
           <>
             <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <FileText className="w-12 h-12 text-zinc-600 mb-3 group-hover:text-indigo-400 group-hover:scale-110 transition-all duration-300" />
-            <p className="text-zinc-400 font-medium text-center">Drop your <span className="text-white font-bold">CSV</span> or <span className="text-white font-bold">Excel</span> file here</p>
+            <p className="text-zinc-400 font-medium text-center">Drop your <span className="text-white font-bold">CSV</span> file here</p>
             <p className="text-zinc-600 text-xs mt-1">or click to browse</p>
           </>
         )}
@@ -541,7 +400,7 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
           className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 h-12 rounded-xl font-bold shadow-xl shadow-indigo-600/20 group disabled:opacity-50"
         >
           {submitting ? (
-            <div className="flex items-center gap-3"><Loader2 className="w-4 h-4 animate-spin" />Scanning with AI...</div>
+            <div className="flex items-center gap-3"><Loader2 className="w-4 h-4 animate-spin" />Scanning CSV...</div>
           ) : (
             <div className="flex items-center gap-2"><Brain className="w-4 h-4" />Scan & Analyze<ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" /></div>
           )}
@@ -730,9 +589,10 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
     <motion.div key="step-briefing" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-5">
       <div className="text-center mb-3">
         <h3 className="text-xl font-bold text-white mb-1">Intelligence Briefing</h3>
-        <p className="text-zinc-500 text-sm">Review processed data before committing to your pipeline.</p>
+        <p className="text-zinc-500 text-sm">Review the mapped CSV. Only new candidate records are staged; existing records are never merged.</p>
       </div>
 
+      {preview && (<div className="text-xs text-amber-400">Ignored columns: {preview.mapping?.unmappedColumns?.join(", ") || "none"}. Review expires in 15 minutes.</div>)}
       {preview && (
         <>
           {/* Bento Stats */}
@@ -785,10 +645,10 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
             </div>
           </div>
 
-          {/* Sample Preview */}
+          {/* All reviewed rows */}
           {preview.preview && preview.preview.length > 0 && (
             <div className="space-y-2">
-              <p className="text-[9px] uppercase tracking-widest text-zinc-500 font-black">Sample Preview</p>
+              <p className="text-[9px] uppercase tracking-widest text-zinc-500 font-black">All reviewed rows</p>
               <div className="border border-zinc-800 rounded-2xl overflow-hidden text-xs bg-zinc-900/30">
                 <table className="w-full">
                   <thead className="bg-zinc-900/80 border-b border-zinc-800">
@@ -800,14 +660,14 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/50">
-                    {preview.preview.slice(0, 5).map((r: any, i: number) => {
+                    {preview.preview.map((r: any, i: number) => {
                       const accName = r.account?.companyName || r.account?.name || "—";
                       const contacts = r.contacts || [];
                       const firstContact = contacts[0] || {};
                       return (
                         <tr key={i} className="hover:bg-zinc-800/30 transition-colors">
-                          <td className="p-3 text-zinc-300 font-medium">{accName}</td>
-                          <td className="p-3 text-zinc-400">{firstContact.fullName || "—"}</td>
+                          <td className="p-3 text-zinc-300 font-medium">{accName}<div className="text-xs whitespace-normal">{[r.account?.domain,r.account?.industry,r.account?.description].filter(Boolean).join(" · ")}</div></td>
+                          <td className="p-3 text-zinc-400">{firstContact.fullName || "—"}<div className="text-xs">{firstContact.title}</div></td>
                           <td className="p-3 text-zinc-400 truncate max-w-[140px]">{firstContact.email || "—"}</td>
                           <td className="p-3 text-zinc-500 font-mono text-[10px]">{firstContact.phone || "—"}</td>
                         </tr>
@@ -849,7 +709,7 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
 
       <div className="space-y-2">
         <h3 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-teal-200">Pipeline Syndicated</h3>
-        <p className="text-zinc-500 max-w-md mx-auto">Your intelligence dataset has been committed and is ready for outreach.</p>
+        <p className="text-zinc-500 max-w-md mx-auto">Candidates staged for review. No existing CRM records or outreach consent changed.</p>
       </div>
 
       {commitResult && (
@@ -911,7 +771,7 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
                 <DialogTitle className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-zinc-400">
                   Import Intelligence
                 </DialogTitle>
-                <DialogDescription className="text-zinc-500 text-sm mt-0.5">AI-powered schema detection, quality analysis, and pipeline syndication.</DialogDescription>
+                <DialogDescription className="text-zinc-500 text-sm mt-0.5">Local CSV mapping and reviewed candidate staging.</DialogDescription>
               </div>
             </div>
           </DialogHeader>
@@ -930,7 +790,7 @@ export default function ImportIntelligenceWizard({ pools, onCommitted }: Props) 
           <p className="text-[9px] text-zinc-600 font-bold uppercase tracking-[0.2em] flex items-center gap-2 italic">
             <Brain className="w-3 h-3" /> Basalt CRM Intelligence Core v4.0
             <span className="w-1 h-3 bg-zinc-800" />
-            AI: <span className="text-indigo-500/60">Active</span>
+            External AI: <span className="text-indigo-500/60">Unavailable</span>
           </p>
         </div>
       </DialogContent>

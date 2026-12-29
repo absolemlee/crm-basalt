@@ -96,16 +96,16 @@ app/api/crm/leads/[leadId]/activities/transcript/route.ts,POST,true,false,false,
 app/api/crm/leads/[leadId]/notes/route.ts,GET POST,true,false,false,true,true,fourth_cycle_scope_change_pending_ci
 app/api/crm/leads/[leadId]/route.ts,DELETE,false,false,true,true,true,candidate-26-retention-voice
 app/api/crm/leads/[leadId]/voice-prompt/route.ts,POST,false,false,true,true,true,cycle34-candidate
-app/api/crm/leads/autogen/control/[jobId]/route.ts,POST,true,false,false,true,true,unreviewed
-app/api/crm/leads/autogen/jobs/route.ts,GET,true,false,true,true,false,unreviewed
-app/api/crm/leads/autogen/route.ts,POST GET,true,false,true,true,true,unreviewed
-app/api/crm/leads/autogen/run/[jobId]/route.ts,POST,true,false,false,true,true,unreviewed
-app/api/crm/leads/autogen/status/[jobId]/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/crm/leads/autogen/control/[jobId]/route.ts,POST,true,false,false,true,true,cycle50-reviewed
+app/api/crm/leads/autogen/jobs/route.ts,GET,true,false,true,true,false,cycle50-reviewed
+app/api/crm/leads/autogen/route.ts,POST GET,true,false,true,true,true,cycle50-reviewed
+app/api/crm/leads/autogen/run/[jobId]/route.ts,POST,true,false,false,true,true,cycle50-reviewed
+app/api/crm/leads/autogen/status/[jobId]/route.ts,GET,true,false,false,true,true,cycle50-reviewed
 app/api/crm/leads/brand/[leadId]/route.ts,GET,true,true,false,true,true,cycle43-project-relations-candidate
 app/api/crm/leads/create-lead-from-web/route.ts,POST,false,false,false,true,false,cycle36-candidate
-app/api/crm/leads/eligibility/route.ts,POST,true,false,false,true,false,unreviewed
+app/api/crm/leads/eligibility/route.ts,POST,true,false,false,true,false,cycle50-reviewed
 app/api/crm/leads/list/route.ts,GET POST,true,false,true,true,false,first_cycle_ci_passed
-app/api/crm/leads/parse-icp/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/crm/leads/parse-icp/route.ts,POST,true,false,false,false,false,cycle50-reviewed
 app/api/crm/leads/pools/[poolId]/assign-button-set/route.ts,PATCH,true,false,true,true,true,cycle43-project-relations-candidate
 app/api/crm/leads/pools/[poolId]/assign-member/route.ts,POST DELETE GET,true,false,true,true,true,cycle49-lead-pool-candidate
 app/api/crm/leads/pools/[poolId]/assign-project/route.ts,PATCH,true,false,true,true,true,cycle43-project-relations-candidate
@@ -114,10 +114,10 @@ app/api/crm/leads/pools/[poolId]/candidates/route.ts,GET,true,false,false,true,t
 app/api/crm/leads/pools/[poolId]/email-blast/route.ts,POST,true,false,false,true,false,cycle49-lead-pool-candidate
 app/api/crm/leads/pools/[poolId]/leads/route.ts,GET POST DELETE,true,false,true,true,true,cycle49-lead-pool-candidate
 app/api/crm/leads/pools/[poolId]/route.ts,GET PATCH,true,false,true,true,true,cycle49-lead-pool-candidate
-app/api/crm/leads/pools/import/analyze/route.ts,POST,true,false,true,false,false,unreviewed
-app/api/crm/leads/pools/import/commit/route.ts,POST,true,false,true,true,true,unreviewed
-app/api/crm/leads/pools/import/preview/route.ts,POST,true,false,false,true,false,unreviewed
-app/api/crm/leads/pools/import/scan/route.ts,POST,true,false,false,false,false,unreviewed
+app/api/crm/leads/pools/import/analyze/route.ts,POST,true,false,true,false,false,cycle50-reviewed
+app/api/crm/leads/pools/import/commit/route.ts,POST,true,false,true,true,true,cycle50-reviewed
+app/api/crm/leads/pools/import/preview/route.ts,POST,true,false,false,true,false,cycle50-reviewed
+app/api/crm/leads/pools/import/scan/route.ts,POST,true,false,false,false,false,cycle50-reviewed
 app/api/crm/leads/pools/manual/resources/route.ts,GET,true,false,true,true,false,cycle49-lead-pool-candidate
 app/api/crm/leads/pools/manual/route.ts,POST,true,false,true,true,true,cycle49-lead-pool-candidate
 app/api/crm/leads/pools/merge/route.ts,POST,true,false,true,true,false,cycle49-lead-pool-candidate

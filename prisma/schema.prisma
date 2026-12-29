@@ -5458,3 +5458,22 @@ model UocReportReview {
   @@unique([reportId,version,slot])
   @@index([teamId,userId,createdAt])
 }
+
+// UOC: review receipt retains only digest and destination metadata, never uploaded rows.
+model UocPoolImport {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  team_id      String   @db.ObjectId
+  actor        String   @db.ObjectId
+  actorVersion Int
+  actorAdmin   Boolean
+  pool         String?  @db.ObjectId
+  poolVersion  DateTime?
+  poolName     String?
+  description  String?
+  digest       String
+  rowCount     Int
+  expiresAt    DateTime
+  committedAt  DateTime?
+  resultPool   String?  @db.ObjectId
+  @@index([team_id, actor, expiresAt])
+}

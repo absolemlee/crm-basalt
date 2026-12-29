@@ -16,6 +16,8 @@ type LogEntry = {
 };
 
 type JobStatusResponse = {
+  executionAvailable?: boolean;
+  notice?: string;
   job: {
     id: string;
     status: JobStatus;
@@ -362,7 +364,7 @@ export default function LeadGenJobDetailPage({
   const latestLog = logs[logs.length - 1];
   const latestActivity = latestLog ? classifyLog(latestLog) : "info";
   const accentColor = ACTIVITY_CONFIG[latestActivity].accentHex;
-  const isActive = data?.job?.status === "RUNNING" || data?.job?.status === "QUEUED";
+  const isActive = data?.executionAvailable !== false && (data?.job?.status === "RUNNING" || data?.job?.status === "QUEUED");
   const companiesFound = data?.job?.counters?.companiesFound || data?.candidatesCount || 0;
   const contactsFound = data?.job?.counters?.contactsCreated || 0;
   const iterations = data?.job?.counters?.agentIterations || 0;
@@ -418,7 +420,7 @@ export default function LeadGenJobDetailPage({
             ) : (
               <button
                 onClick={() => handleControl("resume")}
-                disabled={controlling}
+                disabled={controlling || data?.executionAvailable === false}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 disabled:opacity-40 transition-all"
               >
                 <Play className="w-3 h-3" /> Resume
@@ -443,6 +445,7 @@ export default function LeadGenJobDetailPage({
         )}
       </div>
 
+      {data?.executionAvailable === false && <p className="text-sm text-amber-400">{data.notice} Historical state is not a live running process.</p>}
       {/* ═══ Hero Section — Iris + Metrics ════════════════════════════════ */}
       <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-8 items-center p-6 md:p-8 rounded-2xl bg-zinc-950/60 border border-white/[0.04] backdrop-blur-sm">
         <AbstractIris accentColor={accentColor} isActive={isActive} status={data?.job?.status} />
@@ -452,7 +455,7 @@ export default function LeadGenJobDetailPage({
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-zinc-100">
-                Neural Prospecting
+                Lead generation job history
               </h1>
               {data?.job?.counters?.aiModel && (
                 <span className="px-2 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-medium font-mono uppercase tracking-wider">

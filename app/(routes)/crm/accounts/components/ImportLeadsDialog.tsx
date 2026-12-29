@@ -78,6 +78,9 @@ type PreviewStats = {
 };
 
 type PreviewResponse = {
+  reviewId: string;
+  reviewRows: unknown[];
+  expiresAt: string;
   poolId: string | null;
   poolName?: string;
   poolMode: "new" | "existing";
@@ -280,82 +283,18 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
 
   const commitImport = async () => {
     if (!preview) return;
-    setSubmitting(true);
-    setError(null);
-
-    const allCreateCandidates = preview.creates?.candidates || [];
-    const allCreateContacts = preview.creates?.contacts || [];
-    const allUpdateCandidates = preview.updates?.candidates || [];
-    const allUpdateContacts = preview.updates?.contacts || [];
-
-    const BATCH_SIZE = 200;
-
-    const chunk = <T,>(arr: T[], size: number): T[][] => {
-      const chunks: T[][] = [];
-      for (let i = 0; i < arr.length; i += size) chunks.push(arr.slice(i, i + size));
-      return chunks;
-    };
-
-    const ccChunks = chunk(allCreateCandidates, BATCH_SIZE);
-    const ctChunks = chunk(allCreateContacts, BATCH_SIZE);
-    const ucChunks = chunk(allUpdateCandidates, BATCH_SIZE);
-    const utChunks = chunk(allUpdateContacts, BATCH_SIZE);
-
-    const maxChunks = Math.max(ccChunks.length, ctChunks.length, ucChunks.length, utChunks.length, 1);
-    let resolvedPoolId = preview.poolId ?? undefined;
-    let lastResult: CommitResponse | null = null;
-
+    setSubmitting(true); setError(null);
     try {
-      for (let i = 0; i < maxChunks; i++) {
-        const payload: any = {
-          creates: { candidates: ccChunks[i] || [], contacts: ctChunks[i] || [] },
-          updates: { candidates: ucChunks[i] || [], contacts: utChunks[i] || [] },
-        };
-
-        if (i === 0) {
-          if (resolvedPoolId) {
-            payload.poolId = resolvedPoolId;
-          } else {
-            payload.poolName = preview.poolMode === "new" ? (preview.poolName || newPoolName) : undefined;
-            payload.poolDescription = preview.poolMode === "new" ? (newPoolDescription || undefined) : undefined;
-          }
-        } else {
-          payload.poolId = resolvedPoolId;
-        }
-
-        const res = await fetch("/api/crm/leads/pools/import/commit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-
-        if (!res.ok) {
-          const contentType = res.headers.get("content-type") || "";
-          let errorMsg = `Batch ${i + 1}/${maxChunks} failed (HTTP ${res.status})`;
-          if (contentType.includes("application/json")) {
-            try { errorMsg = (await res.json()).message || errorMsg; } catch {}
-          } else {
-            const text = await res.text();
-            if (text.includes("Gateway time-out") || text.includes("504")) {
-              errorMsg = `Server timeout on batch ${i + 1}/${maxChunks}. Try again — already committed records are saved.`;
-            }
-          }
-          throw new Error(errorMsg);
-        }
-
-        const result = await res.json();
-        lastResult = result;
-        if (result.poolId) resolvedPoolId = result.poolId;
-      }
-
-      setCommitResult(lastResult as CommitResponse);
+      const res = await fetch("/api/crm/leads/pools/import/commit", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewId: preview.reviewId, reviewRows: preview.reviewRows }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(()=>({}))).error || "Import rejected; preview again");
+      setCommitResult(await res.json());
       setStep("complete");
-      if (onCommitted) onCommitted();
-    } catch (e: any) {
-      setError(e?.message || "Failed to commit import");
-    } finally {
-      setSubmitting(false);
-    }
+      onCommitted?.();
+    } catch(e: any) { setError(e?.message || "Failed to commit import"); }
+    finally { setSubmitting(false); }
   };
 
   const reset = () => {
@@ -525,7 +464,7 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
     >
       <div className="text-center mb-6">
         <h3 className="text-xl font-bold text-white mb-1">Upload Your Source Data</h3>
-        <p className="text-zinc-500 text-sm">CSV or Excel files supported. Our AI will auto-detect your columns.</p>
+        <p className="text-zinc-500 text-sm">CSV only, up to 50 rows and 128 KiB. Review mapped fields before committing.</p>
       </div>
 
       <div
@@ -540,7 +479,7 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
         <input
           type="file"
           ref={fileInputRef}
-          accept=".csv,.xlsx"
+          accept=".csv"
           className="hidden"
           onChange={onFileChange}
         />
@@ -572,7 +511,7 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
             <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <FileText className="w-14 h-14 text-zinc-600 mb-4 group-hover:text-indigo-400 group-hover:scale-110 transition-all duration-300" />
             <p className="text-zinc-400 font-medium text-center text-lg">
-              Drop your <span className="text-white font-bold">CSV</span> or <span className="text-white font-bold">Excel</span> file here
+              Drop your <span className="text-white font-bold">CSV</span> file here
             </p>
             <p className="text-zinc-600 text-xs mt-2">or click to browse</p>
           </>
@@ -801,9 +740,10 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
     >
       <div className="text-center mb-4">
         <h3 className="text-xl font-bold text-white mb-1">Intelligence Report</h3>
-        <p className="text-zinc-500 text-sm">Review the processed data before committing to your pipeline.</p>
+        <p className="text-zinc-500 text-sm">Review the mapped CSV. Only new candidate records are staged; existing records are never merged.</p>
       </div>
 
+      {preview && (<div className="text-xs text-amber-400">Ignored columns: {preview.mapping?.unmappedColumns?.join(", ") || "none"}. Review expires in 15 minutes.</div>)}
       {preview && (
         <>
           {/* Bento Statistics */}
@@ -849,7 +789,7 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
           {/* Data Preview Table */}
           {preview.preview && preview.preview.length > 0 && (
             <div className="space-y-2">
-              <p className="text-[9px] uppercase tracking-widest text-zinc-500 font-black">Sample Preview</p>
+              <p className="text-[9px] uppercase tracking-widest text-zinc-500 font-black">All reviewed rows</p>
               <div className="border border-zinc-800 rounded-2xl overflow-hidden text-xs bg-zinc-900/30">
                 <table className="w-full">
                   <thead className="bg-zinc-900/80 border-b border-zinc-800">
@@ -861,7 +801,7 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/50">
-                    {preview.preview.slice(0, 5).map((r: any, i: number) => {
+                    {preview.preview.map((r: any, i: number) => {
                       const accName = r.account?.companyName || r.account?.name || "—";
                       const contacts = r.contacts || [];
                       const firstContact = contacts[0] || {};
@@ -870,7 +810,7 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
                       const phones = contacts.map((c: any) => c.phone).filter(Boolean);
                       return (
                         <tr key={i} className="hover:bg-zinc-800/30 transition-colors">
-                          <td className="p-3 text-zinc-300 font-medium">{accName}</td>
+                          <td className="p-3 text-zinc-300 font-medium">{accName}<div className="text-xs whitespace-normal">{[r.account?.domain,r.account?.industry,r.account?.description].filter(Boolean).join(" · ")}</div></td>
                           <td className="p-3 text-zinc-400">{contactName}</td>
                           <td className="p-3 text-zinc-400">
                             {emails.length > 0 ? (
@@ -947,7 +887,7 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
         <h3 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-teal-200">
           Import Complete
         </h3>
-        <p className="text-zinc-500 max-w-md mx-auto">Your intelligence dataset has been committed to the pipeline.</p>
+        <p className="text-zinc-500 max-w-md mx-auto">Candidates staged for review. No outreach consent granted.</p>
       </div>
 
       {commitResult && (
@@ -1010,7 +950,7 @@ export default function ImportLeadsDialog({ pools, onCommitted, controlledOpen, 
                 <DialogTitle className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-zinc-400">
                   Import Intelligence
                 </DialogTitle>
-                <DialogDescription className="text-zinc-500 text-sm mt-0.5">AI-powered field detection, normalization, and pipeline syndication.</DialogDescription>
+                <DialogDescription className="text-zinc-500 text-sm mt-0.5">Local CSV mapping and reviewed candidate staging.</DialogDescription>
               </div>
             </div>
           </DialogHeader>
