@@ -1,10 +1,3 @@
-import { prismadb } from "@/lib/prisma";
-
-export const getActiveUsersCount = async () => {
-  const data = await prismadb.users.count({
-    where: {
-      userStatus: "ACTIVE",
-    },
-  });
-  return data;
-};
+import {serverTask} from "@/lib/project-task-boundary";
+import {currentInsightCount} from "@/lib/scoped-insights";
+export const getActiveUsersCount=async()=>serverTask(0,a=>currentInsightCount(a,"users"));

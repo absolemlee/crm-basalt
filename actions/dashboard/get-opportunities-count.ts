@@ -1,6 +1,3 @@
-import { prismadb } from "@/lib/prisma";
-
-export const getOpportunitiesCount = async () => {
-  const data = await prismadb.crm_Opportunities.count();
-  return data;
-};
+import {serverTask} from "@/lib/project-task-boundary";
+import {currentInsightCount} from "@/lib/scoped-insights";
+export const getOpportunitiesCount=async()=>serverTask(0,a=>currentInsightCount(a,"opportunities"));

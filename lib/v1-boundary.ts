@@ -183,6 +183,7 @@ export async function updateOpp(req:Request,a:KeyActor,value:unknown){
  await db.systemActivity.create({data:{team_id:a.teamId,userId:a.userId,resource:o.id,action:"API_OPPORTUNITY_UPDATED"}});return result;});return apiSuccess(await oppView(prismadb,a,row));
 }
 export async function taskView(db:DB,a:MailboxActor,t:Tasks){
+ if(!t.section&&!a.isAdmin&&t.user!==a.userId&&t.createdBy!==a.userId)return problem(404,"Task unavailable");
  const user=await localUser(db,a,t.user);
  if(t.section){const section=await db.sections.findFirst({where:{id:t.section},select:{board:true}});if(!section?.board)return problem(404,"Task section unavailable");await projectAccess(db,a,section.board);}
  if(t.accountId&&!await db.crm_Accounts.findFirst({where:{id:t.accountId,...accountScope(a)},select:{id:true}}))return problem(404,"Task account unavailable");
@@ -210,4 +211,4 @@ export async function listTasks(req:Request,a:KeyActor){
 export async function createTask(req:Request,a:KeyActor){const b=await body(req),title=text(b.title,512,true),data=taskFields(b);
  const row=await prismadb.$transaction(async(db:DB)=>{await confirmKey(db,a,true);const t=await db.tasks.create({data:{v:0,position:0,priority:"MEDIUM",taskStatus:"ACTIVE",...(data as Partial<Prisma.TasksUncheckedCreateInput>),title,team_id:a.teamId,user:a.userId,createdBy:a.userId,documentIDs:[]}});await db.systemActivity.create({data:{team_id:a.teamId,userId:a.userId,resource:t.id,action:"API_TASK_CREATED"}});return t;});return apiSuccess(await taskView(prismadb,a,row),undefined,201);}
 export async function updateTask(req:Request,a:KeyActor,value:unknown){const b=await body(req),data=taskFields(b);
- const row=await prismadb.$transaction(async(db:DB)=>{await confirmKey(db,a,true);const t=await ownedTask(db,a,value);const x=await db.tasks.update({where:{id:t.id,team_id:a.teamId,updatedAt:t.updatedAt},data:{...data,updatedBy:a.userId}});await db.systemActivity.create({data:{team_id:a.teamId,userId:a.userId,resource:t.id,action:"API_TASK_UPDATED"}});return x;});return apiSuccess(await taskView(prismadb,a,row));}
+ const row=await prismadb.$transaction(async(db:DB)=>{await confirmKey(db,a,true);const t=await ownedTask(db,a,value);if(t.section)return problem(409,"Project task changes require project authorization");const x=await db.tasks.update({where:{id:t.id,team_id:a.teamId,updatedAt:t.updatedAt},data:{...data,updatedBy:a.userId}});await db.systemActivity.create({data:{team_id:a.teamId,userId:a.userId,resource:t.id,action:"API_TASK_UPDATED"}});return x;});return apiSuccess(await taskView(prismadb,a,row));}

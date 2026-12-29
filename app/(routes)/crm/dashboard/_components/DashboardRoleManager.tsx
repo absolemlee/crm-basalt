@@ -287,6 +287,7 @@ const DashboardRoleManager = async () => {
 
         return (
             <DashboardDataProvider data={dashboardData}>
+                {counts.partial&&<p role="status" className="text-sm text-muted-foreground">Summary is partial: some records exceed the review limit or require financial reconciliation.</p>}
                 <AdminDashboard
                     initialLayout={initialLayout as any}
                     quickLaunchDismissed={user?.quickLaunchDismissed || false}

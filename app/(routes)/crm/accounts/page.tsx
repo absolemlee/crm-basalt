@@ -1,3 +1,4 @@
+import {getAccountFields} from "@/actions/crm/get-account-fields";
 import React, { Suspense } from "react";
 import SuspenseLoading from "@/components/loadings/suspense";
 import { getAllCrmData } from "@/actions/crm/get-crm-data";
@@ -47,14 +48,7 @@ const AccountsPage = async ({ searchParams }: AccountsPageProps) => {
   const accounts = tab === "accounts" ? await getAccounts() : null;
 
   const currentUserInfo = await getCurrentUserTeamId();
-  let customFieldDefs = [];
-  if (currentUserInfo?.teamId) {
-      const team = await prismadb.team.findUnique({
-          where: { id: currentUserInfo.teamId },
-          select: { custom_field_definitions: true },
-      });
-      customFieldDefs = (team?.custom_field_definitions as any) || [];
-  }
+  const customFieldDefs = await getAccountFields();
 
   const getTabInfo = (currentTab: string) => {
     switch (currentTab) {

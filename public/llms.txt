@@ -729,7 +729,7 @@ Real-time AI voice conversation control.
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | /api/voice/engage/webhook | BasaltECHO event receiver |
-| POST | /api/oauth/token | BasaltECHO connection token |
+| POST | /api/oauth/token | Registered tenant read-only delegated token |
 
 ### Agent Commerce (UCP)
 

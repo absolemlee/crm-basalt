@@ -1,18 +1,4 @@
-import { prismadb } from "@/lib/prisma";
-import { getCurrentUserTeamId } from "@/lib/team-utils";
-
-export async function getAccountSettings() {
-  const teamInfo = await getCurrentUserTeamId();
-  if (!teamInfo?.teamId) return null;
-
-  const whereClause: any = {};
-  if (teamInfo?.teamId) {
-            whereClause.team_id = teamInfo.teamId;
-        }
-
-  const myAccount = await prismadb.myAccount.findFirst({
-    where: whereClause,
-  });
-
-  return myAccount;
-}
+import {serverTask} from "@/lib/project-task-boundary";
+import {prismadb} from "@/lib/prisma";
+import type {MyAccount} from "@prisma/client";
+export const getAccountSettings=()=>serverTask(null as MyAccount|null,async a=>{if(!a.isAdmin)return null;const rows:MyAccount[]=await prismadb.myAccount.findMany({where:{team_id:a.teamId},take:2});return rows.length===1?rows[0]:null;});

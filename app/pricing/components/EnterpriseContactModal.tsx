@@ -67,7 +67,7 @@ export function EnterpriseContactModal({ trigger }: { trigger: React.ReactNode }
                             <CheckCircle2 className="w-8 h-8 text-emerald-400" />
                         </div>
                         <h3 className="text-2xl font-black text-white">Request Received</h3>
-                        <p className="text-zinc-400">Thank you! Our Enterprise team will review your inquiry and be in touch shortly.</p>
+                        <p className="text-zinc-400">Your inquiry has been queued for review.</p>
                         <Button onClick={() => setOpen(false)} variant="outline" className="mt-6 border-zinc-800 hover:bg-zinc-900">
                             Close Window
                         </Button>
@@ -161,7 +161,7 @@ export function EnterpriseContactModal({ trigger }: { trigger: React.ReactNode }
                                 <Turnstile
                                     siteKey={process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY!}
                                     onSuccess={(token) => setTurnstileToken(token)}
-                                    options={{ theme: 'dark' }}
+                                    options={{ theme: 'dark', action: 'enterprise' }}
                                 />
                             </div>
                         )}

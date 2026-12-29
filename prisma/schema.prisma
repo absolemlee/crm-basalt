@@ -1130,6 +1130,7 @@ model Tasks {
 }
 
 model crm_Accounts_Tasks {
+  uocArchivedAt DateTime? @db.Date
   id            String          @id @default(auto()) @map("_id") @db.ObjectId
   v             Int             @map("__v")
   content       String?
@@ -1157,6 +1158,7 @@ model crm_Accounts_Tasks {
 }
 
 model tasksComments {
+  uocTaskKind String?
   id                             String              @id @default(auto()) @map("_id") @db.ObjectId
   v                              Int                 @map("__v")
   comment                        String
@@ -1976,9 +1978,47 @@ model oauth_Authorization_Codes {
   scope           String?
   codeChallenge   String
   challengeMethod String   @default("S256")
+  teamId          String?  @db.ObjectId
+  sessionVersion  Int?
+  adminScope      Boolean?
+  namespace       String?
   expiresAt       DateTime @db.Date
   used            Boolean  @default(false)
   createdAt       DateTime @default(now()) @db.Date
+}
+
+model UocDelegatedIntent {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  intentHash String @unique
+  userId String @db.ObjectId
+  teamId String @db.ObjectId
+  sessionVersion Int
+  adminScope Boolean
+  clientId String
+  namespace String
+  redirectUri String
+  state String
+  codeChallenge String
+  scope String
+  expiresAt DateTime @db.Date
+  consumed Boolean @default(false)
+  @@unique([userId, clientId])
+}
+
+model UocDelegatedAccess {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash String @unique
+  userId String @db.ObjectId
+  teamId String @db.ObjectId
+  sessionVersion Int
+  adminScope Boolean
+  clientId String
+  namespace String
+  scope String
+  expiresAt DateTime @db.Date
+  revoked Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Date
+  @@index([userId, clientId])
 }
 
 // =============================================================================
@@ -3248,6 +3288,12 @@ model RolePermission {
 }
 
 model SavedReport {
+  uocKind String?
+  uocArchivedAt DateTime? @db.Date
+  uocReviewEnabled Boolean? @default(false)
+  uocReviewVersion Int? @default(0)
+  uocReviewOwnerVersion Int?
+  uocReviewOwnerAdmin Boolean?
   id      String  @id @default(auto()) @map("_id") @db.ObjectId
   title   String
   type    String  @default("AI_SUMMARY")
@@ -5386,4 +5432,48 @@ model UocPasswordReset {
   state          String
   receipt        String?
   @@index([expiresAt])
+}
+
+model UocCrmTaskDocumentLink {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  teamId String @db.ObjectId
+  accountId String @db.ObjectId
+  taskId String @db.ObjectId
+  documentId String @db.ObjectId
+  assetId String @db.ObjectId
+  createdBy String @db.ObjectId
+  createdAt DateTime @default(now())
+  @@unique([taskId,documentId])
+  @@index([teamId,documentId])
+}
+
+model UocReportReview {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  teamId String @db.ObjectId
+  userId String @db.ObjectId
+  reportId String @db.ObjectId
+  version Int
+  slot String
+  createdAt DateTime @default(now())
+  @@unique([reportId,version,slot])
+  @@index([teamId,userId,createdAt])
+}
+
+// UOC: review receipt retains only digest and destination metadata, never uploaded rows.
+model UocPoolImport {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  team_id      String   @db.ObjectId
+  actor        String   @db.ObjectId
+  actorVersion Int
+  actorAdmin   Boolean
+  pool         String?  @db.ObjectId
+  poolVersion  DateTime?
+  poolName     String?
+  description  String?
+  digest       String
+  rowCount     Int
+  expiresAt    DateTime
+  committedAt  DateTime?
+  resultPool   String?  @db.ObjectId
+  @@index([team_id, actor, expiresAt])
 }

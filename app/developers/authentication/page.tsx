@@ -108,8 +108,8 @@ export default function AuthenticationPage() {
                         </h2>
                         <div className="space-y-5">
                             <p className="text-gray-400 leading-relaxed">
-                                For service-to-service integrations (e.g., BasaltECHO connecting to your CRM), BasaltCRM implements the
-                                <strong className="text-white"> Authorization Code + PKCE</strong> flow. This is the recommended method for third-party applications.
+                                For a registered tenant-bound third-party application, BasaltCRM implements the
+                                <strong className="text-white"> Authorization Code + PKCE</strong> flow. Only read-only leads:read is currently available; voice and outreach require a separately verified integration.
                             </p>
 
                             {/* Flow Steps */}
@@ -123,8 +123,8 @@ export default function AuthenticationPage() {
   ?response_type=code
   &client_id=YOUR_CLIENT_ID
   &redirect_uri=https://your-app.com/callback
-  &scope=softphone:control outreach:write leads:read
-  &state=random-csrf-string
+  &scope=leads:read
+  &state=YOUR_RANDOM_CSRF_STATE
   &code_challenge=BASE64URL(SHA256(code_verifier))
   &code_challenge_method=S256`
                                     },
@@ -133,19 +133,19 @@ export default function AuthenticationPage() {
                                         title: "User Consent",
                                         desc: "BasaltCRM presents a branded consent screen. The user approves access, and the browser redirects back to your redirect_uri with an authorization code.",
                                         code: `302 → https://your-app.com/callback
-  ?code=auth_a1b2c3d4...
-  &state=random-csrf-string`
+  ?code=uoc_code_...
+  &state=YOUR_RANDOM_CSRF_STATE`
                                     },
                                     {
                                         step: "3",
                                         title: "Token Exchange",
-                                        desc: "Exchange the authorization code for access and refresh tokens.",
+                                        desc: "Exchange the one-use authorization code for a short-lived access token.",
                                         code: `POST /api/oauth/token
 Content-Type: application/json
 
 {
   "grant_type": "authorization_code",
-  "code": "auth_a1b2c3d4...",
+  "code": "uoc_code_...",
   "redirect_uri": "https://your-app.com/callback",
   "client_id": "YOUR_CLIENT_ID",
   "code_verifier": "your_original_verifier"
@@ -154,14 +154,12 @@ Content-Type: application/json
                                     {
                                         step: "4",
                                         title: "Token Response",
-                                        desc: "Receive your access token and use it to call BasaltCRM APIs.",
+                                        desc: "Use the access token only with GET /api/oauth/leads; no refresh token or write access.",
                                         code: `{
-  "access_token": "access_64f..._abc123",
-  "refresh_token": "refresh_64f..._xyz789",
+  "access_token": "uoc_access_...",
   "token_type": "Bearer",
-  "expires_in": 3600,
-  "scope": "softphone:control outreach:write leads:read",
-  "user_id": "64f..."
+  "expires_in": 900,
+  "scope": "leads:read"
 }`
                                     },
                                 ].map((step) => (

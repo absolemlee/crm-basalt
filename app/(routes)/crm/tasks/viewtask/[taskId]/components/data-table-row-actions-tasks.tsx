@@ -49,9 +49,12 @@ export function DataTableRowActionsTasks<TData>({
   const onDisconnect = async () => {
     setLoading(true);
     try {
-      await axios.post(`/api/projects/tasks/${document.id}/disconnect`, {
-        taskId: params?.taskId!,
+      await axios.delete(`/api/crm/tasks/${params?.taskId}/documents`, {data:{documentId: document.id}});
+      toast({
+        title: "Success",
+        description: "Document was disconnected from task",
       });
+
     } catch (error) {
       console.error(error);
       toast({
@@ -60,10 +63,6 @@ export function DataTableRowActionsTasks<TData>({
           "Something went wrong, while disconnecting document from task",
       });
     } finally {
-      toast({
-        title: "Success",
-        description: "Document was disconnected from task",
-      });
       router.refresh();
       setLoading(false);
     }

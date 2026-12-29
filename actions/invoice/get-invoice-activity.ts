@@ -1,38 +1,4 @@
-
 "use server";
-
-import { prismadb } from "@/lib/prisma";
-
-export const getInvoiceActivity = async (invoiceId: string) => {
-    try {
-        const activities = await prismadb.systemActivity.findMany({
-            where: {
-                resource: {
-                    contains: invoiceId
-                }
-            },
-            include: {
-                user: {
-                    select: {
-                        name: true,
-                        avatar: true
-                    }
-                }
-            },
-            orderBy: {
-                createdAt: "desc"
-            }
-        });
-
-        return (activities as any[]).map(a => ({
-            id: a.id,
-            user: a.user?.name || "System",
-            action: a.action,
-            details: a.details,
-            timestamp: a.createdAt,
-        }));
-    } catch (error) {
-        console.error("Error fetching invoice activity:", error);
-        return [];
-    }
-};
+import {serverTask} from "@/lib/project-task-boundary";
+import {invoiceActivity} from "@/lib/invoice-boundary";
+export const getInvoiceActivity=async(id:string)=>serverTask([] as Awaited<ReturnType<typeof invoiceActivity>>,a=>invoiceActivity(a,id));

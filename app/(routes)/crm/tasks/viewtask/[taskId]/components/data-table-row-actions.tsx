@@ -49,9 +49,12 @@ export function DataTableRowActions<TData>({
   const onAssign = async () => {
     setLoading(true);
     try {
-      await axios.post(`/api/projects/tasks/${document.id}/assign`, {
-        taskId: params?.taskId!,
+      await axios.post(`/api/crm/tasks/${params?.taskId}/documents`, {documentId: document.id});
+      toast({
+        title: "Success",
+        description: "Document was assigned to task",
       });
+
     } catch (error) {
       console.error(error);
       toast({
@@ -59,10 +62,6 @@ export function DataTableRowActions<TData>({
         description: "Something went wrong, while assigning document to task",
       });
     } finally {
-      toast({
-        title: "Success",
-        description: "Document was assigned to task",
-      });
       router.refresh();
       setLoading(false);
     }

@@ -29,7 +29,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileText, Trash2, Calendar, Eye, FolderOpen } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import ReportScheduleModal from "./ReportScheduleModal";
 import { deleteReport } from "@/actions/reports/delete-report";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -40,6 +41,13 @@ interface SavedReport {
     content: string;
     prompt?: string | null;
     createdAt: Date;
+    type?: string;
+    review_enabled?: boolean;
+    schedule_enabled?: boolean;
+    schedule_cron?: string|null;
+    schedule_timezone?: string|null;
+    schedule_recipients?: string[];
+    schedule_format?: string|null;
 }
 
 interface CustomReportsPanelProps {
@@ -52,6 +60,18 @@ export function CustomReportsPanel({ savedReports }: CustomReportsPanelProps) {
     const [reportToDelete, setReportToDelete] = useState<SavedReport | null>(null);
     const [isPending, startTransition] = useTransition();
     const router = useRouter();
+    const [preview,setPreview]=useState<{data:Record<string,unknown>[];partial:boolean}|null>(null);
+    const [previewError,setPreviewError]=useState(false);
+    useEffect(()=>{
+        setPreview(null);setPreviewError(false);
+        if(selectedReport?.type!=="VISUAL_REPORT")return;
+        const controller=new AbortController();
+        fetch("/api/reports/saved/"+encodeURIComponent(selectedReport.id)+"/preview",{signal:controller.signal,cache:"no-store"})
+         .then(async r=>{if(!r.ok)throw Error("Report unavailable");return r.json();})
+         .then(r=>{if(!controller.signal.aborted)setPreview(r);})
+         .catch(()=>{if(!controller.signal.aborted)setPreviewError(true);});
+        return ()=>controller.abort();
+    },[selectedReport]);
 
     const handleDelete = async () => {
         if (!reportToDelete) return;
@@ -59,11 +79,11 @@ export function CustomReportsPanel({ savedReports }: CustomReportsPanelProps) {
         startTransition(async () => {
             const result = await deleteReport(reportToDelete.id);
             if (result.success) {
-                toast.success("Report deleted successfully");
+                toast.success("Report archived successfully");
                 setReportToDelete(null);
                 router.refresh();
             } else {
-                toast.error(result.error || "Failed to delete report");
+                toast.error(result.error || "Failed to archive report");
             }
         });
     };
@@ -99,7 +119,7 @@ export function CustomReportsPanel({ savedReports }: CustomReportsPanelProps) {
                             Your Custom Reports
                         </SheetTitle>
                         <SheetDescription>
-                            View and manage your AI-generated custom reports.
+                            View and manage your private saved notes and report configurations.
                         </SheetDescription>
                     </SheetHeader>
 
@@ -133,6 +153,7 @@ export function CustomReportsPanel({ savedReports }: CustomReportsPanelProps) {
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                {report.type==="VISUAL_REPORT"&&<ReportScheduleModal reportId={report.id} reportTitle={report.title} initialSchedule={{schedule_enabled:false,review_enabled:report.review_enabled,schedule_cron:report.schedule_cron??null,schedule_timezone:report.schedule_timezone??null,schedule_recipients:[],schedule_format:"HTML"}} onScheduled={()=>router.refresh()}/>}
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
@@ -170,7 +191,7 @@ export function CustomReportsPanel({ savedReports }: CustomReportsPanelProps) {
                     </DialogHeader>
                     <ScrollArea className="max-h-[50vh] pr-4">
                         <div className="prose prose-sm dark:prose-invert">
-                            {selectedReport?.content.split('\n').map((line, i) => (
+                            {selectedReport?.type==="VISUAL_REPORT"?(previewError?<p>Current preview unavailable.</p>:preview?<><p>{preview.partial?"Partial preview; refine filters.":"Current authorized records"}</p>{preview.data.map((row,i)=><pre className="whitespace-pre-wrap" key={i}>{JSON.stringify(row,null,2)}</pre>)}</>:<p>Loading current records…</p>):selectedReport?.content.split('\n').map((line, i) => (
                                 <p key={i} className="mb-2">{line}</p>
                             ))}
                         </div>
@@ -187,9 +208,9 @@ export function CustomReportsPanel({ savedReports }: CustomReportsPanelProps) {
             <AlertDialog open={!!reportToDelete} onOpenChange={(open) => !open && setReportToDelete(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Delete Report</AlertDialogTitle>
+                        <AlertDialogTitle>Archive Report</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Are you sure you want to delete "{reportToDelete?.title}"? This action cannot be undone.
+                            Are you sure you want to archive "{reportToDelete?.title}"? This action retains the underlying record.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -199,7 +220,7 @@ export function CustomReportsPanel({ savedReports }: CustomReportsPanelProps) {
                             disabled={isPending}
                             className="bg-destructive hover:bg-destructive/90"
                         >
-                            {isPending ? "Deleting..." : "Delete"}
+                            {isPending ? "Archiving..." : "Archive"}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

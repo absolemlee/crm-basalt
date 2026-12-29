@@ -70,14 +70,14 @@ const DeleteProjectDialog = ({ boardId, boardName }: Props) => {
       await axios.delete(`/api/projects/${boardId}`);
       toast({
         title: "Success",
-        description: `Campaign: ${boardName} deleted successfully`,
+        description: `Campaign: ${boardName} archived successfully`,
       });
     } catch (error) {
       toast({
         variant: "destructive",
         title: "Error",
         description:
-          "Something went wrong while deleting campaign. Please try again.",
+          "Something went wrong while archiving campaign. Please try again.",
       });
     } finally {
       setOpen(false);
@@ -92,17 +92,16 @@ const DeleteProjectDialog = ({ boardId, boardName }: Props) => {
       <DialogTrigger>
         <Button className="px-2" variant={"destructive"} asChild>
           <div className="px-3 gap-2">
-            Delete campaign
+            Archive campaign
             <TrashIcon size={15} />
           </div>
         </Button>
       </DialogTrigger>
       <DialogContent className="">
         <DialogHeader>
-          <DialogTitle className="text-xl md:text-2xl font-black bg-gradient-to-r from-primary to-primary/50 bg-clip-text text-transparent italic tracking-tight uppercase leading-relaxed py-2 px-2">Delete campaign</DialogTitle>
+          <DialogTitle className="text-xl md:text-2xl font-black bg-gradient-to-r from-primary to-primary/50 bg-clip-text text-transparent italic tracking-tight uppercase leading-relaxed py-2 px-2">Archive campaign</DialogTitle>
           <DialogDescription className="p-2">
-            Are you sure you want to delete this campaign? You will not be able
-            to recover it. All tasks will be deleted as well.
+            Archive this campaign? Existing tasks, sections and documents will be retained. The project becomes read-only.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="space-x-2">
@@ -114,8 +113,8 @@ const DeleteProjectDialog = ({ boardId, boardName }: Props) => {
             Cancel
           </Button>
           <Button className="px-2" variant="destructive" onClick={onDelete}>
-            {isLoading && <span className="animate-pulse">Deleting ...</span>}
-            {!isLoading && <span>Delete</span>}
+            {isLoading && <span className="animate-pulse">Archiving ...</span>}
+            {!isLoading && <span>Archive</span>}
           </Button>
         </DialogFooter>
       </DialogContent>

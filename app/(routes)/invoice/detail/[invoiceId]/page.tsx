@@ -1,4 +1,5 @@
 import React from "react";
+import {notFound} from "next/navigation";
 import Container from "../../../components/ui/Container";
 import { getInvoice } from "@/actions/invoice/get-invoice";
 
@@ -26,6 +27,7 @@ const InvoiceDetailPage = async (props: InvoiceDetailProps) => {
   const params = await props.params;
   const { invoiceId } = params;
   const invoiceData = await getInvoice(invoiceId);
+  if(!invoiceData) notFound();
   const activities = await getInvoiceActivity(invoiceId);
 
 

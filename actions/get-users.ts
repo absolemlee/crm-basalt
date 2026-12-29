@@ -1,6 +1,8 @@
 "use server";
 
 import { prismadb } from "@/lib/prisma";
+import {scopedRows} from "@/lib/scoped-insights";
+import {serverTask} from "@/lib/project-task-boundary";
 import { Team } from "@prisma/client";
 import { getCurrentUserTeamId } from "@/lib/team-utils";
 import { getServerSession } from "next-auth";
@@ -100,118 +102,12 @@ export const getActiveUsers = async () => {
 };
 
 //Get new users by month for chart
-export const getUsersByMonthAndYear = async (year: number) => {
-  const teamInfo = await getCurrentUserTeamId();
-  const teamId = teamInfo?.teamId;
-
-  if (!teamId) return [];
-
-  const users = await prismadb.users.findMany({
-    where: {
-      OR: [
-        { team_id: teamId },
-        { assigned_team: { parent_id: teamId } }
-      ]
-    },
-    select: {
-      created_on: true,
-    },
-  });
-
-  if (!users) {
-    return {};
-  }
-
-  const usersByMonth = users.reduce((acc: any, user: any) => {
-    const yearCreated = new Date(user.created_on).getFullYear();
-    const month = new Date(user.created_on).toLocaleString("default", {
-      month: "long",
-    });
-
-    if (yearCreated === year) {
-      acc[month] = (acc[month] || 0) + 1;
-    }
-
-    return acc;
-  }, {});
-
-  const chartData = Object.keys(usersByMonth).map((month: any) => {
-    return {
-      name: month,
-      Number: usersByMonth[month],
-    };
-  });
-
-  return chartData;
-};
-
-//Get new users by month for chart with dynamic date range
-export const getUsersByMonth = async (startDate?: Date, endDate?: Date) => {
-  const teamInfo = await getCurrentUserTeamId();
-  const teamId = teamInfo?.teamId;
-
-  if (!teamId) return [];
-
-  const whereClause: any = {
-    OR: [
-      { team_id: teamId },
-      { assigned_team: { parent_id: teamId } }
-    ]
-  };
-
-  if (startDate && endDate) {
-    whereClause.created_on = {
-      gte: startDate,
-      lte: endDate,
-    };
-  } else {
-    // Default to current year if no date range provided
-    const currentYear = new Date().getFullYear();
-    whereClause.created_on = {
-      gte: new Date(currentYear, 0, 1),
-      lte: new Date(currentYear, 11, 31),
-    };
-  }
-
-  const users = await prismadb.users.findMany({
-    where: whereClause,
-    select: {
-      created_on: true,
-    },
-    orderBy: {
-      created_on: "asc",
-    }
-  });
-
-  if (!users) {
-    return [];
-  }
-
-  const usersByMonth = users.reduce((acc: any, user: any) => {
-    // If no created_on, skip
-    if (!user.created_on) return acc;
-
-    // Explicitly handle date object
-    const createdDate = new Date(user.created_on);
-    const month = createdDate.toLocaleString("default", {
-      month: "long",
-    });
-
-    acc[month] = (acc[month] || 0) + 1;
-
-    return acc;
-  }, {});
-
-  // For charts, we might want to ensure all months in range are present or just let the data speak
-  const chartData = Object.keys(usersByMonth).map((month: any) => {
-    return {
-      name: month,
-      Number: usersByMonth[month],
-    };
-  });
-
-  return chartData;
-};
+export const getUsersByMonthAndYear=async(year:number)=>Number.isSafeInteger(year)&&year>=1900&&year<=2100?getUsersByMonth(new Date(year,0,1),new Date(year+1,0,1)):[];
+export const getUsersByMonth=async(from?:Date,to?:Date)=>serverTask([] as {name:string,Number:number}[],async a=>{
+ const year=new Date().getFullYear(),start=from??new Date(year,0,1),end=to??new Date(year+1,0,1);if(!(start instanceof Date)||!(end instanceof Date)||!Number.isFinite(+start)||!Number.isFinite(+end)||start>end)return[];
+ const r=await scopedRows(a,"users");if(r.truncated)return[];
+ const counts:Record<string,number>={};for(const u of r.rows){if(!u.created_on||u.created_on<start||u.created_on>end)continue;const month=new Date(u.created_on).toLocaleString("default",{month:"long",year:"numeric"});counts[month]=(counts[month]??0)+1;}return Object.entries(counts).map(([name,Number])=>({name,Number}));
+});
 
 export const getUsersCountOverall = async (startDate?: Date, endDate?: Date) => {
   const teamInfo = await getCurrentUserTeamId();

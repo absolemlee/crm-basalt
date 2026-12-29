@@ -119,7 +119,7 @@ const ResultPage = ({ results, search }: Props) => {
         renderItem={(item) => ({
           title: item.invoice_number,
           subtitle: item.description || item.partner,
-          href: `/crm/invoices/${item.id}`,
+          href: `/invoice/detail/${item.id}`,
         })}
       />
 

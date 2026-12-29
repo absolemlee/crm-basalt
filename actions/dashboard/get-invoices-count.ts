@@ -1,6 +1,3 @@
-import { prismadb } from "@/lib/prisma";
-
-export const getInvoicesCount = async () => {
-  const data = await prismadb.invoices.count();
-  return data;
-};
+import {serverTask} from "@/lib/project-task-boundary";
+import {currentInsightCount} from "@/lib/scoped-insights";
+export const getInvoicesCount=async()=>serverTask(0,a=>currentInsightCount(a,"invoices"));
