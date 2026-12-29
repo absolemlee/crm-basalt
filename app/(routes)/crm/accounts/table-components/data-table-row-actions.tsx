@@ -50,7 +50,7 @@ export function DataTableRowActions<TData>({
       await axios.delete(apiEndpoint);
       toast({
         title: "Success",
-        description: isLead ? "Lead has been deleted" : "Account has been deleted",
+        description: isLead ? "Lead removal processed" : "Account marked inactive; records retained",
       });
     } catch (error) {
       toast({
@@ -112,6 +112,8 @@ export function DataTableRowActions<TData>({
         isOpen={open}
         onClose={() => setOpen(false)}
         onConfirm={onDelete}
+        title={isLead?"Remove lead?":"Archive account?"}
+        description="Related records are retained."
         loading={loading}
       />
       <RightViewModalNoTrigger
@@ -169,7 +171,7 @@ export function DataTableRowActions<TData>({
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setOpen(true)}>
-            Delete
+            {isLead?"Remove":"Archive"}
             <DropdownMenuShortcut>⌘⌫</DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuContent>

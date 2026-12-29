@@ -1,3 +1,4 @@
+import {getAccountFields} from "@/actions/crm/get-account-fields";
 import Container from "@/app/(routes)/components/ui/Container";
 import React from "react";
 import { Separator } from "@/components/ui/separator";
@@ -74,14 +75,7 @@ const AccountDetailPage = async (props: AccountDetailPageProps) => {
   const crmData = await getAllCrmData();
 
   // Fetch custom field definitions from the team
-  let customFieldDefs: CustomFieldDefinition[] = [];
-  if (currentUserInfo?.teamId) {
-    const team = await prismadb.team.findUnique({
-      where: { id: currentUserInfo.teamId },
-      select: { custom_field_definitions: true },
-    });
-    customFieldDefs = ((team as any)?.custom_field_definitions as CustomFieldDefinition[]) || [];
-  }
+  const customFieldDefs = await getAccountFields();
   const customFieldTabs = getCustomFieldTabs(customFieldDefs);
   const customFieldValues: Record<string, any> = (account as any)?.custom_fields || {};
 

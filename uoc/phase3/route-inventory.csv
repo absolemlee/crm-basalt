@@ -64,13 +64,13 @@ app/api/cms/support/route.ts,GET,true,true,false,true,false,cycle40_candidate_pl
 app/api/contact/enterprise/route.ts,POST,false,false,false,false,false,cycle40_candidate_public_boundaries
 app/api/contacts/[contactId]/convert-to-lead/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/account/[accountId]/outreach/route.ts,GET,true,false,false,true,true,fourth_cycle_scope_change_pending_ci
-app/api/crm/account/[accountId]/route.ts,DELETE,true,true,true,true,true,unreviewed
+app/api/crm/account/[accountId]/route.ts,GET DELETE,true,true,true,true,true,cycle48-browser-crm-candidate
 app/api/crm/account/[accountId]/task/create/route.ts,POST,true,true,false,true,true,cycle44-crm-account-task-candidate
 app/api/crm/account/[accountId]/unwatch/route.ts,POST,true,true,false,true,true,fourth_cycle_scope_change_pending_ci
 app/api/crm/account/[accountId]/watch/route.ts,POST,true,true,false,true,true,fourth_cycle_scope_change_pending_ci
-app/api/crm/account/crm-data/route.ts,GET,true,true,false,true,false,unreviewed
-app/api/crm/account/custom-fields/route.ts,GET PUT,true,true,true,true,true,unreviewed
-app/api/crm/account/route.ts,POST PUT GET,true,true,true,true,true,unreviewed
+app/api/crm/account/crm-data/route.ts,GET,true,true,false,true,false,cycle48-browser-crm-candidate
+app/api/crm/account/custom-fields/route.ts,GET PUT,true,true,true,true,true,cycle48-browser-crm-candidate
+app/api/crm/account/route.ts,POST PUT GET,true,true,true,true,true,cycle48-browser-crm-candidate
 app/api/crm/accounts/import/commit/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/accounts/import/preview/route.ts,POST,true,false,false,false,false,unreviewed
 app/api/crm/campaigns/[campaignId]/contacts/route.ts,GET,true,false,false,true,false,second_cycle_ci_passed
@@ -130,12 +130,13 @@ app/api/crm/messages/thread/route.ts,DELETE,true,false,true,true,false,unreviewe
 app/api/crm/opportunities/[id]/competitors/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
 app/api/crm/opportunities/[id]/splits/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed
 app/api/crm/opportunity/[opportunityId]/route.ts,PUT DELETE,false,false,true,true,true,cycle37-candidate
-app/api/crm/opportunity/route.ts,POST PUT GET,true,true,true,true,true,unreviewed
+app/api/crm/opportunity/route.ts,POST PUT GET,true,true,true,true,true,cycle48-browser-crm-candidate
 app/api/crm/outreach/[campaignId]/ab-variants/route.ts,GET POST,true,false,false,true,true,unreviewed
 app/api/crm/outreach/[campaignId]/linkedin/route.ts,GET POST PUT,true,false,false,false,false,unreviewed
 app/api/crm/prompt/generate/route.ts,POST,true,false,true,true,false,cycle34-candidate
 app/api/crm/prompt/push/route.ts,POST,true,false,false,true,true,cycle34-candidate
 app/api/crm/quotes/[quoteId]/send-email/route.ts,POST,true,false,true,true,true,unreviewed
+app/api/crm/records/[kind]/[recordId]/route.ts,GET,false,false,false,false,false,cycle48-browser-crm-candidate
 app/api/crm/routing/presence/route.ts,POST GET,true,true,true,true,true,unreviewed
 app/api/crm/routing/route-case/route.ts,POST,true,true,true,true,true,unreviewed
 app/api/crm/sla/route.ts,POST GET PUT,true,true,true,true,true,unreviewed

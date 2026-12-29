@@ -1,23 +1,4 @@
-import { NextResponse } from "next/server";
-import { prismadb } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { systemLogger } from "@/lib/logger";
-
-export async function GET() {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-        return new NextResponse("Unauthenticated", { status: 401 });
-    }
-
-    try {
-        const industries = await prismadb.crm_Industry_Type.findMany({
-            orderBy: { name: "asc" }
-        });
-
-        return NextResponse.json({ industries });
-    } catch (error) {
-        systemLogger.error("[CRM_DATA_GET]", error);
-        return new NextResponse("Internal Error", { status: 500 });
-    }
-}
+import {projectHandler,projectResponse} from "@/lib/project-boundary";
+import {boundedJson} from "@/lib/public-intake-boundary";
+import {browserList,browserDetail,createAccount,updateAccount,archiveAccount,readDefinitions,writeDefinitions,crmSelectors,browserOppWrite} from "@/lib/browser-crm";
+export const GET=(req:Request)=>projectHandler(req,async a=>projectResponse({industries:(await crmSelectors(a)).industries}));
