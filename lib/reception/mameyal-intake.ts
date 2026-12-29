@@ -84,7 +84,8 @@ export async function receiveMameyal(req:Request):Promise<Result>{
         reason:"Mameyal reception intake",tags:["mameyal","reception",input.route],
         team_id:b.team_id,createdBy:b.owner_id,updatedBy:b.owner_id,assigned_to:b.owner_id
       },select:{id:true}});
-      await tx.uocReceptionReceipt.create({data:{source_id:SOURCE,request_id:input.request_id,subject_ref:input.subject_ref,payload_hash,route:input.route,context:input.context,approved_at:approved,team_id:b.team_id,agent_id:b.agent_id,case_id:created.id,case_ref:caseRef}});
+      const receipt=await tx.uocReceptionReceipt.create({data:{source_id:SOURCE,request_id:input.request_id,subject_ref:input.subject_ref,payload_hash,route:input.route,context:input.context,approved_at:approved,team_id:b.team_id,agent_id:b.agent_id,case_id:created.id,case_ref:caseRef}});
+      await tx.uocInteraction.create({data:{team_id:b.team_id,agent_id:b.agent_id,channel:"WEB",direction:"INBOUND",source_kind:"MAMEYAL_RECEPTION",source_record_id:receipt.id,case_id:created.id,occurred_at:approved}});
       await audit("AUTHORIZED",created.id);await audit("SUCCEEDED",created.id);
       return receiptResult(201);
     });
