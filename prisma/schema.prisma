@@ -5601,3 +5601,20 @@ model UocReceptionReceipt {
   @@index([team_id,createdAt])
   @@index([team_id,case_id])
 }
+
+// Phase 6: immutable metadata index; content remains in the authorized source.
+model UocInteraction {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  team_id String @db.ObjectId
+  agent_id String @db.ObjectId
+  channel String
+  direction String
+  source_kind String
+  source_record_id String @db.ObjectId
+  case_id String @db.ObjectId
+  occurred_at DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Date
+  @@unique([team_id, source_kind, source_record_id])
+  @@index([team_id, occurred_at, id])
+  @@index([team_id, case_id, occurred_at])
+}
