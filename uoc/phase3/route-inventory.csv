@@ -107,24 +107,24 @@ app/api/crm/leads/eligibility/route.ts,POST,true,false,false,true,false,unreview
 app/api/crm/leads/list/route.ts,GET POST,true,false,true,true,false,first_cycle_ci_passed
 app/api/crm/leads/parse-icp/route.ts,POST,true,false,false,false,false,unreviewed
 app/api/crm/leads/pools/[poolId]/assign-button-set/route.ts,PATCH,true,false,true,true,true,cycle43-project-relations-candidate
-app/api/crm/leads/pools/[poolId]/assign-member/route.ts,POST DELETE GET,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/assign-member/route.ts,POST DELETE GET,true,false,true,true,true,cycle49-lead-pool-candidate
 app/api/crm/leads/pools/[poolId]/assign-project/route.ts,PATCH,true,false,true,true,true,cycle43-project-relations-candidate
-app/api/crm/leads/pools/[poolId]/assign/route.ts,POST,true,false,true,true,true,unreviewed
-app/api/crm/leads/pools/[poolId]/candidates/route.ts,GET,true,false,false,true,true,unreviewed
-app/api/crm/leads/pools/[poolId]/email-blast/route.ts,POST,true,false,false,true,false,unreviewed
-app/api/crm/leads/pools/[poolId]/leads/route.ts,GET POST DELETE,true,false,true,true,true,unreviewed
-app/api/crm/leads/pools/[poolId]/route.ts,GET PATCH,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/[poolId]/assign/route.ts,POST,true,false,true,true,true,cycle49-lead-pool-candidate
+app/api/crm/leads/pools/[poolId]/candidates/route.ts,GET,true,false,false,true,true,cycle49-lead-pool-candidate
+app/api/crm/leads/pools/[poolId]/email-blast/route.ts,POST,true,false,false,true,false,cycle49-lead-pool-candidate
+app/api/crm/leads/pools/[poolId]/leads/route.ts,GET POST DELETE,true,false,true,true,true,cycle49-lead-pool-candidate
+app/api/crm/leads/pools/[poolId]/route.ts,GET PATCH,true,false,true,true,true,cycle49-lead-pool-candidate
 app/api/crm/leads/pools/import/analyze/route.ts,POST,true,false,true,false,false,unreviewed
 app/api/crm/leads/pools/import/commit/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/leads/pools/import/preview/route.ts,POST,true,false,false,true,false,unreviewed
 app/api/crm/leads/pools/import/scan/route.ts,POST,true,false,false,false,false,unreviewed
-app/api/crm/leads/pools/manual/resources/route.ts,GET,true,false,true,true,false,unreviewed
-app/api/crm/leads/pools/manual/route.ts,POST,true,false,true,true,true,unreviewed
-app/api/crm/leads/pools/merge/route.ts,POST,true,false,true,true,false,unreviewed
-app/api/crm/leads/pools/my-assignments/route.ts,GET,true,false,false,true,false,unreviewed
-app/api/crm/leads/pools/route.ts,GET DELETE,true,false,true,true,true,unreviewed
+app/api/crm/leads/pools/manual/resources/route.ts,GET,true,false,true,true,false,cycle49-lead-pool-candidate
+app/api/crm/leads/pools/manual/route.ts,POST,true,false,true,true,true,cycle49-lead-pool-candidate
+app/api/crm/leads/pools/merge/route.ts,POST,true,false,true,true,false,cycle49-lead-pool-candidate
+app/api/crm/leads/pools/my-assignments/route.ts,GET,true,false,false,true,false,cycle49-lead-pool-candidate
+app/api/crm/leads/pools/route.ts,GET POST DELETE,true,false,true,true,true,cycle49-lead-pool-candidate
 app/api/crm/leads/route.ts,GET POST PUT,true,true,true,true,true,lead-conversion-role-candidate
-app/api/crm/leads/team-members/route.ts,GET,true,false,false,true,true,unreviewed
+app/api/crm/leads/team-members/route.ts,GET,true,false,false,true,true,cycle49-lead-pool-candidate
 app/api/crm/messages/reply/route.ts,POST,true,false,true,true,true,unreviewed
 app/api/crm/messages/thread/route.ts,DELETE,true,false,true,true,false,unreviewed
 app/api/crm/opportunities/[id]/competitors/route.ts,GET POST DELETE,true,false,false,true,true,unreviewed

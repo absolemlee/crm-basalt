@@ -57,7 +57,7 @@ export default function MergeListsModal({
         body: JSON.stringify({
           sourcePoolIds: Array.from(selectedIds),
           name: mergedName.trim(),
-          deleteOriginals,
+          deleteOriginals: false,
         }),
       });
 
@@ -189,26 +189,7 @@ export default function MergeListsModal({
             </div>
           </div>
 
-          {/* Delete originals toggle */}
-          <label className="flex items-start gap-3 p-4 rounded-xl border border-zinc-800/50 bg-zinc-900/30 cursor-pointer hover:border-rose-500/20 transition-colors">
-            <input
-              type="checkbox"
-              checked={deleteOriginals}
-              onChange={(e) => setDeleteOriginals(e.target.checked)}
-              className="mt-0.5 rounded border-zinc-600 bg-zinc-900 text-rose-500 focus:ring-rose-500/30"
-            />
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium text-zinc-200 flex items-center gap-1.5">
-                <Trash2 className="w-3.5 h-3.5 text-zinc-500" />
-                Delete original lists after merge
-              </span>
-              <span className="text-xs text-zinc-500">
-                The source lists will be removed. All records will live in the
-                new merged list.
-              </span>
-            </div>
-          </label>
-
+          <p className="text-xs text-zinc-400">Merge copies authorized lead references. The original lists and source records are retained.</p>
           {/* Summary */}
           {selectedIds.size >= 2 && (
             <div className="rounded-xl bg-indigo-500/[0.04] border border-indigo-500/10 p-4 space-y-2">
@@ -231,7 +212,7 @@ export default function MergeListsModal({
                   <span className="text-emerald-400 font-semibold">
                     {totalRecords}
                   </span>{" "}
-                  total records will be combined (duplicates removed)
+                  visible lead references will be combined (duplicates removed)
                 </p>
                 {deleteOriginals && (
                   <p className="text-amber-400 flex items-center gap-1">

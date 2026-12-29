@@ -259,14 +259,14 @@ export default function ListsView() {
         setDeleting(poolId);
         try {
             const params = new URLSearchParams({ poolId });
-            if (deleteAccounts) params.set("deleteAccounts", "true");
+
             const res = await fetch(`/api/crm/leads/pools?${params.toString()}`, { method: "DELETE" });
-            if (!res.ok) throw new Error("Failed to delete pool");
+            if (!res.ok) throw new Error("Failed to archive pool");
             mutate();
             setPoolToDelete(null);
             setDeleteAccounts(false);
         } catch (error) {
-            alert("Failed to delete pool");
+            alert("Failed to archive pool");
         } finally {
             setDeleting(null);
         }
@@ -603,33 +603,19 @@ export default function ListsView() {
             <AlertDialog open={!!poolToDelete} onOpenChange={(open) => { if (!open) { setPoolToDelete(null); setDeleteAccounts(false); } }}>
                 <AlertDialogContent className="bg-card border-white/10 shadow-2xl">
                     <AlertDialogHeader>
-                        <AlertDialogTitle className="text-xl font-bold">Delete Lead Pool</AlertDialogTitle>
+                        <AlertDialogTitle className="text-xl font-bold">Archive Lead Pool</AlertDialogTitle>
                         <AlertDialogDescription className="text-muted-foreground">
-                            Are you sure you want to delete <span className="text-foreground font-semibold">"{poolToDelete?.name}"</span>?
-                            This action cannot be undone and will remove all associated lead candidates.
+                            Are you sure you want to archive <span className="text-foreground font-semibold">"{poolToDelete?.name}"</span>?
+                            All associated candidates and CRM records will be retained. Pause active campaigns and jobs before archiving.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
-                    <div className="py-2">
-                        <label className="flex items-start gap-3 p-3 rounded-xl border border-zinc-800/50 bg-zinc-900/30 cursor-pointer hover:border-red-500/30 transition-colors">
-                            <input
-                                type="checkbox"
-                                checked={deleteAccounts}
-                                onChange={(e) => setDeleteAccounts(e.target.checked)}
-                                className="mt-0.5 rounded border-zinc-600 bg-zinc-900 text-red-500 focus:ring-red-500/30"
-                            />
-                            <div className="flex flex-col gap-0.5">
-                                <span className="text-sm font-medium text-zinc-200">Also delete imported Accounts</span>
-                                <span className="text-xs text-zinc-500">Removes associated CRM accounts and contacts that were created from this list. This cannot be undone.</span>
-                            </div>
-                        </label>
-                    </div>
                     <AlertDialogFooter className="mt-2">
                         <AlertDialogCancel className="border-white/10 hover:bg-white/5 uppercase tracking-widest text-[10px] font-bold">Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={() => poolToDelete && onDeletePool(poolToDelete.id)}
                             className={`uppercase tracking-widest text-[10px] font-bold ${deleteAccounts ? 'bg-red-700 hover:bg-red-800 shadow-lg shadow-red-700/30' : 'bg-red-600 hover:bg-red-700'}`}
                         >
-                            {deleting ? "Deleting..." : deleteAccounts ? "Delete Everything" : "Delete Pool Only"}
+                            {deleting ? "Archiving..." : "Archive Pool"}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

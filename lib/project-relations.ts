@@ -1,5 +1,6 @@
 import {Prisma,type Boards,type Project_Button_Sets,type Project_Opportunities} from "@prisma/client";
 import {prismadb} from "@/lib/prisma";
+import {poolTxn,stores,poolScope} from "@/lib/pool-store";
 import {prismadbCrm} from "@/lib/prisma-crm";
 import {confirmActor,problem,campaignScope,type DB} from "@/lib/campaign-policy";
 import type {MailboxActor} from "@/lib/mailbox-sync";
@@ -108,9 +109,7 @@ export async function bindPool(req:Request,a:MailboxActor,id:unknown,withSet:boo
  const x=await boundedJson(req);keys(x,withSet?["projectId","buttonSetId"]:["projectId"]);const b=await boardAccess(prismadb,a,x.projectId);await memberWrite(prismadb,a,b);const poolId=projectId(id);
  const set=withSet?await accessibleSet(prismadb,a,b,x.buttonSetId):null;
  if(set){buttonConfig(set.config);if(!set.isDefault)return problem(409,"Shared pool requires a project default preset");}
- const result=await prismadbCrm.$transaction(async(db:DB)=>{
-  await confirmActor(prismadb,a);const p=await db.crm_Lead_Pools.findFirst({where:{id:poolId,team_id:a.teamId,status:"ACTIVE",...(a.isAdmin?{}:{user:a.userId})}});
-  if(!p)return problem(404,"Pool unavailable");
+ const result=await poolTxn(a,poolId,async(db:DB,p)=>{
   if(p.icpConfig!==null&&(!p.icpConfig||typeof p.icpConfig!=="object"||Array.isArray(p.icpConfig)))return problem(409,"Legacy pool configuration requires review");
   const current=(p.icpConfig??{}) as Prisma.InputJsonObject;
   const next={...current,assignedProjectId:b.id,assignedButtonSetId:set?.id??null};const currentBoard=await boardAccess(prismadb,a,b.id);await memberWrite(prismadb,a,currentBoard);
@@ -118,10 +117,11 @@ export async function bindPool(req:Request,a:MailboxActor,id:unknown,withSet:boo
  });return projectResponse({ok:true,icpConfig:result});
 }
 export async function leadBrand(a:MailboxActor,id:unknown){
- const lead=await prismadbCrm.crm_Leads.findFirst({where:{id:projectId(id),...leadScope(a)},select:{id:true}});if(!lead)return problem(404,"Lead unavailable");
- const maps=await prismadbCrm.crm_Lead_Pools_Leads.findMany({where:{lead:lead.id},take:50,orderBy:{createdAt:"desc"},select:{pool:true}});
- for(const m of maps){const p=await prismadbCrm.crm_Lead_Pools.findFirst({where:{id:m.pool,team_id:a.teamId,status:"ACTIVE",...(a.isAdmin?{}:{OR:[{user:a.userId},{assigned_members:{has:a.userId}}]})},select:{icpConfig:true}});if(!p)continue;const cfg=p.icpConfig as Record<string,unknown>|null;
-  if(isObjectId(cfg?.assignedCampaignId)){const c=await prismadbCrm.crm_Outreach_Campaigns.findFirst({where:{id:cfg.assignedCampaignId,...campaignScope(a),pool:m.pool},select:{id:true,campaign_branding:true}});if(c){await confirmActor(prismadb,a);const brand=c.campaign_branding as Record<string,unknown>|null;return projectResponse({campaignId:c.id,projectId:null,brand_logo_url:null,brand_primary_color:color(brand?.primary_brand_color)||null});}}
+ const pid=projectId(id),matches=[];for(const s of stores()){const lead=await s.db.crm_Leads.findFirst({where:{id:pid,...leadScope(a)},select:{id:true}});if(lead)matches.push(s);}
+ if(matches.length!==1)return problem(matches.length?409:404,"Lead unavailable");const db=matches[0].db;
+ const maps=await db.crm_Lead_Pools_Leads.findMany({where:{lead:pid},take:50,orderBy:{createdAt:"desc"},select:{pool:true}});
+ for(const m of maps){const p=await db.crm_Lead_Pools.findFirst({where:{id:m.pool,...poolScope(a)},select:{icpConfig:true}});if(!p)continue;const cfg=p.icpConfig as Record<string,unknown>|null;
+  if(isObjectId(cfg?.assignedCampaignId)){const c=await db.crm_Outreach_Campaigns.findFirst({where:{id:cfg.assignedCampaignId,...campaignScope(a),pool:m.pool},select:{id:true,campaign_branding:true}});if(c){await confirmActor(prismadb,a);const brand=c.campaign_branding as Record<string,unknown>|null;return projectResponse({campaignId:c.id,projectId:null,brand_logo_url:null,brand_primary_color:color(brand?.primary_brand_color)||null});}}
   if(isObjectId(cfg?.assignedProjectId)){try{const b=await boardAccess(prismadb,a,cfg.assignedProjectId);if(b.status==="ARCHIVED")continue;await confirmActor(prismadb,a);return projectResponse({campaignId:null,projectId:b.id,brand_logo_url:null,brand_primary_color:color(b.brand_primary_color)||null});}catch{}}
  }
  await confirmActor(prismadb,a);return projectResponse({campaignId:null,projectId:null,brand_logo_url:null,brand_primary_color:null});

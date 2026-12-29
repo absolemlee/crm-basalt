@@ -39,7 +39,7 @@ export function channels(value:unknown):OutreachChannelType[]{
     if(!Array.isArray(value)||!value.length||value.length>4||!value.every(v=>["EMAIL","SMS","PHONE","LINKEDIN"].includes(v)))return problem(400,"Invalid campaign channels");
     return Array.from(new Set<OutreachChannelType>(value));
 }
-const poolScope=(a:MailboxActor):Prisma.crm_Lead_PoolsWhereInput=>({team_id:a.teamId,...(a.isAdmin?{}:{OR:[{user:a.userId},{assigned_members:{has:a.userId}}]})});
+const poolScope=(a:MailboxActor):Prisma.crm_Lead_PoolsWhereInput=>({team_id:a.teamId,status:"ACTIVE",...(a.isAdmin?{}:{OR:[{user:a.userId},{assigned_members:{has:a.userId}}]})});
 const boardScope=(a:MailboxActor):Prisma.BoardsWhereInput=>({team_id:a.teamId,...(a.isAdmin?{}:{OR:[{user:a.userId},{createdBy:a.userId},{sharedWith:{has:a.userId}},{project_members:{some:{user:a.userId}}}]})});
 export async function validateLinks(db:DB,a:MailboxActor,ids:string[],pool:unknown,project:unknown,brand:unknown,active:boolean,ch:OutreachChannelType[]){
     if((pool!=null&&!isObjectId(pool))||(project!=null&&!isObjectId(project))||(brand!=null&&!isObjectId(brand)))return problem(400,"Invalid campaign relationship");
