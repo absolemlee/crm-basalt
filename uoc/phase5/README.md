@@ -16,3 +16,6 @@ Existing Mameyal · Acceso Universal private Site, source commit `20551d24e8262c
 
 ## Acceptance
 Mandatory Phase 5 end-to-end gate plus all 39 Phase 4 gates, dependency audits (zero high/critical required), production compilation and isolated network. New test uses actual Mameyal Worker, SQLite D1 adapter, loopback-only Next endpoint and real Mongo replica set. Simulates lost response after commit, validates one case and redacted audit. All source tests should pass before internal certification; certification does not authorize external integration or production deploy.
+
+## 2026-12-29 remediation
+Run 52399673482 job 162084619430 failed inherited tenant-db-policy-smoke.ts assertion 44 !== 42 during install; remaining 39 gates skipped. Both audits zero high/critical (full 6 moderate/4 low; production 8 moderate/4 low). Commit cd33bc451edd883072f504e0b4907be60b5ca423 replaces count-only check with explicit reviewed 44-model inventory and adds dedicated binding/receipt policy fixtures for reads, writes, ownership, bulk, upsert, deletion, invalid tenant and raw queries. No acceptance threshold or runtime policy weakened. Await exact corrected candidate CI, real reception integration, evidence review before certification.
