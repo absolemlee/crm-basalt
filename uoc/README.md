@@ -1,5 +1,9 @@
 # Universal Operations Core (UOC)
 
+## Phase 6 authorized — 2026-12-29 AST
+
+Owner authorized commencement. Phase 5 v1.1 remains frozen certified baseline. Initial metadata registry and atomic Mameyal integration committed on uoc/phase6-interactions; [scope and acceptance](phase6/README.md). Initial 54-gate validation pending; not full Phase 6 certification. No Phase 7 or production activation.
+
 ## Current authoritative baseline — Phase 5 v1.1 recertified (2026-12-29 AST)
 
 All 13 subsequent Phase 3 security commits integrated with Phase 5. Exact validated code e6851fa2cc536ea5482238c71c9e94ff062dd1e8 passed [run 52474094999](https://github.com/absolemlee/crm-basalt/actions/runs/52474094999), job 162332492551, at 03:51 AST: 53/53 actual acceptance outcomes successful, zero critical/high in both audits (full 6 moderate/4 low; production 8 moderate/4 low), isolated runtime, Mameyal lost-receipt recovery and cleanup successful. Evidence artifact 18125772925 independently downloaded; SHA-256 476f5742b096699260ee271c196cb5a770b7d2eb33322bff6d1f8f5da7227635 matches metadata. Inspected all five archive entries, confirmed acceptance JSON, both audit summaries, empty remote-font inventory and dependency hash manifest. Candidate c1d282b39bc0dadb5b1dd57045aa0a7a04fa4721 differs from validated code only in uoc/README.md. Non-forced fast-forward into uoc/development from ba11a265605d477cdf36fad2dd5d01e7e690f829 succeeded. Previous baseline retained by SHA for rollback. Internal isolated-development recertification only; no live deployment, main modification or destructive migration. Phase 6 remains on hold pending owner authorization. Historical pending statements below superseded.
