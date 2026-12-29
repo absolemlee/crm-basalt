@@ -5477,3 +5477,127 @@ model UocPoolImport {
   resultPool   String?  @db.ObjectId
   @@index([team_id, actor, expiresAt])
 }
+
+model UocAgent {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  owner_id String @db.ObjectId
+  home_team_id String @db.ObjectId
+  kind String
+  status String @default("DISABLED")
+  revision Int @default(0)
+  fence Int @default(0)
+  createdAt DateTime @default(now()) @db.Date
+  updatedAt DateTime @updatedAt @db.Date
+  @@index([owner_id, home_team_id])
+}
+
+model UocAgentGrant {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  agent_id String @db.ObjectId
+  actor_id String @db.ObjectId
+  team_id String @db.ObjectId
+  capability String
+  version Int
+  resource_id String @db.ObjectId
+  expires_at DateTime @db.Date
+  revoked_at DateTime? @db.Date
+  agent_revision Int
+  issuer_id String? @db.ObjectId
+  membership_id String? @db.ObjectId
+  membership_revision Int?
+  @@index([agent_id, actor_id, team_id, capability, version, resource_id])
+}
+
+model UocAgentAudit {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  agent_id String @db.ObjectId
+  actor_id String @db.ObjectId
+  team_id String @db.ObjectId
+  resource_id String @db.ObjectId
+  capability String
+  version Int
+  decision String
+  correlation_id String
+  at DateTime @db.Date
+  operation String?
+  subject_id String? @db.ObjectId
+  request_id String?
+  grant_id String? @db.ObjectId
+  @@index([team_id,agent_id,at])
+  @@index([correlation_id])
+  @@index([team_id,request_id])
+}
+
+model UocAgentInvocation {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  key String @unique
+  binding String
+  agent_id String @db.ObjectId
+  actor_id String @db.ObjectId
+  team_id String @db.ObjectId
+  status String
+  expires_at DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Date
+  updatedAt DateTime @updatedAt @db.Date
+  @@index([team_id,agent_id,status])
+}
+
+model UocWorkflowCheckpoint {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  execution_id String @unique @db.ObjectId
+  team_id String @db.ObjectId
+  graph_hash String
+  pending String[]
+  completed String[]
+  revision Int @default(0)
+  updatedAt DateTime @updatedAt @db.Date
+  @@index([team_id])
+}
+
+model UocAgentMembership {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  agent_id String @db.ObjectId
+  team_id String @db.ObjectId
+  status String
+  revision Int @default(0)
+  token_hash String?
+  expires_at DateTime @db.Date
+  updatedAt DateTime @updatedAt @db.Date
+  @@unique([agent_id,team_id])
+  @@index([team_id,status])
+}
+
+model UocReceptionBinding {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  key_id String @unique
+  source_id String
+  team_id String @db.ObjectId
+  agent_id String @db.ObjectId
+  owner_id String @db.ObjectId
+  agent_revision Int
+  status String @default("DISABLED")
+  expires_at DateTime @db.Date
+  fence Int @default(0)
+  createdAt DateTime @default(now()) @db.Date
+  updatedAt DateTime @updatedAt @db.Date
+  @@index([team_id, agent_id])
+}
+
+model UocReceptionReceipt {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  source_id String
+  request_id String
+  subject_ref String
+  payload_hash String
+  route String
+  context String
+  approved_at DateTime @db.Date
+  team_id String @db.ObjectId
+  agent_id String @db.ObjectId
+  case_id String @db.ObjectId
+  case_ref String
+  createdAt DateTime @default(now()) @db.Date
+  @@unique([source_id,request_id])
+  @@index([team_id,createdAt])
+  @@index([team_id,case_id])
+}
