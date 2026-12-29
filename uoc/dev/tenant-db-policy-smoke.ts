@@ -3,11 +3,11 @@ import { applyTenantScope, isTenantModel, TENANT_MODEL_RELATIONS } from "../../l
 const a="a".repeat(24),b="b".repeat(24),id="c".repeat(24);
 // Independent reviewed inventory: additions and removals require explicit review.
 const expectedModels = [
- "ApprovalProcess","ApprovalRequest","Boards","CustomModelRequest","CustomObjectDefinition","CustomRecord","CustomRole","Documents","Form","FormSubmission","Invoices","KnowledgeArticle","KnowledgeCategory","NavigationConfig","Notification","PageLayout","RolePermission","RoutingConfig","SLA_Policy","Tasks","TeamAiConfig","TeamCaptchaConfig","TeamEmailConfig","TeamSmsConfig","ValidationRule","UocReceptionBinding","UocReceptionReceipt","crm_Accounts","crm_Accounts_Tasks","crm_Agentic_Actions","crm_Cases","crm_Contacts","crm_Contracts","crm_CustomWidget","crm_Document_Chunks","crm_Entitlement","crm_Lead_Pools","crm_Leads","crm_Message_Portal","crm_Opportunities","crm_Outreach_Campaigns","crm_Products","crm_Quotes","crm_Workflow"
+ "ApprovalProcess","ApprovalRequest","Boards","CustomModelRequest","CustomObjectDefinition","CustomRecord","CustomRole","Documents","Form","FormSubmission","Invoices","KnowledgeArticle","KnowledgeCategory","NavigationConfig","Notification","PageLayout","RolePermission","RoutingConfig","SLA_Policy","Tasks","TeamAiConfig","TeamCaptchaConfig","TeamEmailConfig","TeamSmsConfig","ValidationRule","UocInteraction","UocReceptionBinding","UocReceptionReceipt","crm_Accounts","crm_Accounts_Tasks","crm_Agentic_Actions","crm_Cases","crm_Contacts","crm_Contracts","crm_CustomWidget","crm_Document_Chunks","crm_Entitlement","crm_Lead_Pools","crm_Leads","crm_Message_Portal","crm_Opportunities","crm_Outreach_Campaigns","crm_Products","crm_Quotes","crm_Workflow"
 ];
-assert.equal(expectedModels.length,44);
+assert.equal(expectedModels.length,45);
 assert.deepEqual(Object.keys(TENANT_MODEL_RELATIONS).sort(),expectedModels.sort());
-for(const model of ["UocReceptionBinding","UocReceptionReceipt"]){
+for(const model of ["UocInteraction","UocReceptionBinding","UocReceptionReceipt"]){
  assert.equal(isTenantModel(model),true);
  assert.equal(TENANT_MODEL_RELATIONS[model],"");
  for(const operation of ["findUnique","findUniqueOrThrow","findFirst","findFirstOrThrow","findMany","count","aggregate","groupBy","delete","deleteMany"]){
