@@ -17,13 +17,13 @@ const SCHEDULE_PRESETS = {
     "weekdays_9am": { label: "Weekdays at 9:00 AM", cron: "0 9 * * 1-5" },
     "weekly_monday": { label: "Weekly on Monday at 9:00 AM", cron: "0 9 * * 1" },
     "weekly_friday": { label: "Weekly on Friday at 5:00 PM", cron: "0 17 * * 5" },
-    "biweekly": { label: "Every 2 Weeks on Monday", cron: "0 9 1,15 * *" },
+    "biweekly": { label: "On the 1st and 15th", cron: "0 9 1,15 * *" },
     "monthly_first": { label: "Monthly on the 1st at 9:00 AM", cron: "0 9 1 * *" },
     "quarterly": { label: "Quarterly (Jan, Apr, Jul, Oct 1st)", cron: "0 9 1 1,4,7,10 *" },
 } as const;
 
 const TIMEZONES = [
-    "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
+    "America/Puerto_Rico", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
     "America/Toronto", "America/Sao_Paulo", "Europe/London", "Europe/Paris",
     "Europe/Berlin", "Asia/Tokyo", "Asia/Shanghai", "Asia/Dubai",
     "Asia/Kolkata", "Asia/Singapore", "Australia/Sydney", "Pacific/Auckland",
@@ -34,6 +34,7 @@ interface ReportScheduleModalProps {
     reportTitle: string;
     initialSchedule?: {
         schedule_enabled: boolean;
+        review_enabled?: boolean;
         schedule_cron: string | null;
         schedule_recipients: string[];
         schedule_format: string | null;
@@ -44,19 +45,12 @@ interface ReportScheduleModalProps {
 
 export default function ReportScheduleModal({ reportId, reportTitle, initialSchedule, onScheduled }: ReportScheduleModalProps) {
     const [open, setOpen] = useState(false);
-    const [enabled, setEnabled] = useState(initialSchedule?.schedule_enabled ?? false);
-    const [presetKey, setPresetKey] = useState<string>("weekly_monday");
-    const [recipients, setRecipients] = useState(initialSchedule?.schedule_recipients?.join(", ") || "");
-    const [format, setFormat] = useState(initialSchedule?.schedule_format || "HTML");
+    const [enabled, setEnabled] = useState(initialSchedule?.review_enabled ?? false);
+    const [presetKey, setPresetKey] = useState<string>(Object.entries(SCHEDULE_PRESETS).find(([,p])=>p.cron===initialSchedule?.schedule_cron)?.[0]??"weekly_monday");
     const [timezone, setTimezone] = useState(initialSchedule?.schedule_timezone || "America/Chicago");
     const [saving, setSaving] = useState(false);
 
     const handleSave = async () => {
-        const recipientList = recipients.split(",").map(e => e.trim()).filter(Boolean);
-        if (enabled && recipientList.length === 0) {
-            toast.error("Add at least one recipient email");
-            return;
-        }
 
         setSaving(true);
         try {
@@ -65,11 +59,11 @@ export default function ReportScheduleModal({ reportId, reportTitle, initialSche
                 reportId,
                 schedule_enabled: enabled,
                 schedule_cron: preset?.cron || "0 9 * * 1",
-                schedule_recipients: recipientList,
-                schedule_format: format,
+                schedule_recipients: [],
+                schedule_format: "HTML",
                 schedule_timezone: timezone,
             });
-            toast.success(enabled ? "Report schedule saved" : "Schedule disabled");
+            toast.success(enabled ? "Private review scheduled; no email sent" : "Schedule disabled");
             setOpen(false);
             onScheduled?.();
         } catch {
@@ -85,24 +79,24 @@ export default function ReportScheduleModal({ reportId, reportTitle, initialSche
                 <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5">
                     <Clock className="w-3.5 h-3.5" />
                     Schedule
-                    {initialSchedule?.schedule_enabled && <Badge className="bg-emerald-500/20 text-emerald-400 text-[9px] ml-1">Active</Badge>}
+                    {initialSchedule?.review_enabled && <Badge className="bg-emerald-500/20 text-emerald-400 text-[9px] ml-1">Review only</Badge>}
                 </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Calendar className="w-5 h-5 text-primary" />
-                        Schedule Report Delivery
+                        Schedule Private Review
                     </DialogTitle>
                 </DialogHeader>
 
                 <div className="space-y-4 py-2">
                     <div className="text-sm text-muted-foreground">
-                        <span className="text-white font-medium">{reportTitle}</span> will be emailed automatically on the chosen schedule.
+                        <span className="text-white font-medium">{reportTitle}</span> will queue a private review on the chosen schedule. Email delivery is not enabled.
                     </div>
 
                     <div className="flex items-center justify-between">
-                        <Label className="text-sm">Enable Scheduled Delivery</Label>
+                        <Label className="text-sm">Enable Private Review</Label>
                         <Switch checked={enabled} onCheckedChange={setEnabled} />
                     </div>
 
@@ -132,28 +126,6 @@ export default function ReportScheduleModal({ reportId, reportTitle, initialSche
                                 </Select>
                             </div>
 
-                            <div className="space-y-2">
-                                <Label className="text-xs text-muted-foreground flex items-center gap-1">
-                                    <Mail className="w-3 h-3" /> Recipients (comma-separated)
-                                </Label>
-                                <Input
-                                    placeholder="email1@example.com, email2@example.com"
-                                    value={recipients}
-                                    onChange={e => setRecipients(e.target.value)}
-                                />
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label className="text-xs text-muted-foreground">Format</Label>
-                                <Select value={format} onValueChange={setFormat}>
-                                    <SelectTrigger><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="HTML">HTML Email</SelectItem>
-                                        <SelectItem value="PDF">PDF Attachment</SelectItem>
-                                        <SelectItem value="CSV">CSV Attachment</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
                         </>
                     )}
                 </div>

@@ -3288,6 +3288,12 @@ model RolePermission {
 }
 
 model SavedReport {
+  uocKind String?
+  uocArchivedAt DateTime? @db.Date
+  uocReviewEnabled Boolean? @default(false)
+  uocReviewVersion Int? @default(0)
+  uocReviewOwnerVersion Int?
+  uocReviewOwnerAdmin Boolean?
   id      String  @id @default(auto()) @map("_id") @db.ObjectId
   title   String
   type    String  @default("AI_SUMMARY")
@@ -5439,4 +5445,16 @@ model UocCrmTaskDocumentLink {
   createdAt DateTime @default(now())
   @@unique([taskId,documentId])
   @@index([teamId,documentId])
+}
+
+model UocReportReview {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  teamId String @db.ObjectId
+  userId String @db.ObjectId
+  reportId String @db.ObjectId
+  version Int
+  slot String
+  createdAt DateTime @default(now())
+  @@unique([reportId,version,slot])
+  @@index([teamId,userId,createdAt])
 }

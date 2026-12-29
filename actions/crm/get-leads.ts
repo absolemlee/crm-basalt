@@ -1,6 +1,9 @@
 "use server";
 
 import { prismadb } from "@/lib/prisma";
+import {serverTask} from "@/lib/project-task-boundary";
+import {scopedRows} from "@/lib/scoped-insights";
+import {isObjectId} from "@/lib/tenant-policy";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getCurrentUserTeamId } from "@/lib/team-utils";
@@ -66,56 +69,9 @@ export const getLeads = async () => {
 };
 
 //Get leads by month for chart
-export const getLeadsByMonth = async (startDate?: Date, endDate?: Date, departmentId?: string) => {
-  const teamInfo = await getCurrentUserTeamId();
-  if (!teamInfo?.teamId) return [];
-
-  const whereClause: any = {};
-  if (teamInfo?.teamId) {
-            whereClause.team_id = teamInfo.teamId;
-        }
-
-  // Filter by Department (if applicable based on user assignment)
-  if (departmentId && departmentId !== "all") {
-    whereClause.assigned_department_id = departmentId;
-  }
-
-  // Add Dynamic Date Range
-  if (startDate && endDate) {
-    whereClause.createdAt = {
-      gte: startDate,
-      lte: endDate,
-    };
-  }
-
-  const leads = await prismadb.crm_Leads.findMany({
-    where: whereClause,
-    select: {
-      createdAt: true,
-    },
-  });
-
-  if (!leads) {
-    return [];
-  }
-
-  const leadsByMonth = leads.reduce(
-    (acc: any, lead: any) => {
-      const month = new Date(lead.createdAt).toLocaleString("default", {
-        month: "long",
-      });
-      acc[month] = (acc[month] || 0) + 1;
-      return acc;
-    },
-    {}
-  );
-
-  const chartData = Object.keys(leadsByMonth).map((month: any) => {
-    return {
-      name: month,
-      Number: leadsByMonth[month],
-    };
-  });
-
-  return chartData;
-};
+export const getLeadsByMonth=async(from?:Date,to?:Date,departmentId?:string)=>serverTask([] as {name:string,Number:number}[],async a=>{
+ const r=await scopedRows(a,"leads",{from,to});if(r.truncated)return [];
+ const counts:Record<string,number>={};for(const o of r.rows){if(departmentId&&departmentId!=="all"&&(!isObjectId(departmentId)||o.assigned_department_id!==departmentId))continue;
+ if(!o.createdAt)continue;const month=new Date(o.createdAt).toLocaleString("default",{month:"long",year:"numeric"});counts[month]=(counts[month]??0)+1;}
+ return Object.entries(counts).map(([name,Number])=>({name,Number}));
+});
