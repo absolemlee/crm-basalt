@@ -12,3 +12,10 @@ Add UocInteraction metadata index with tenant ownership, agent, channel, directi
 4. Define consent, retention, deletion, redaction and historical reconciliation before importing existing content. Transcripts and recordings excluded until explicit policy and authorization.
 5. Implement authorized agent context and UI, with tests for revoked access, cross-tenant denial, source deletion, replay and concurrent writes.
 6. Validate combined candidate, inspect evidence, preserve rollback and integrate only after full acceptance. No Phase 7 without owner authorization.
+
+## Parallel candidate increment — validation required
+- Conversation identity is the explicit CRM case ID in its tenant, not a global participant profile. The case timeline is authenticated, bounded, paginated, and rechecks live case/receipt ownership before projecting metadata. Other channels have independent source-level metadata projections; no case link is inferred from phone, email, lead, or contact. Source delivery attempts are not evidence of delivery.
+- A metadata-only CRM case panel requests each page afresh. Agent context is limited to an explicit case-scoped capability grant and the same current resource/source and governance checks. No source bodies or provider secrets are projected.
+- Redaction and revocation markers suppress reads; retention requires an explicit configured window. CI uses a synthetic 30-day window, not a production policy decision. No legacy reconciliation, automated deletion, mutation endpoint, or transcript/recording import is authorized here.
+- Separate workstream acceptance gates are mandatory together with all 54 existing gates. Stateful fixture tests retain sequencing to avoid shared-database races. Independent security audits execute concurrently.
+- Candidate-only changes; certification requires terminal acceptance and evidence review. Phase 5 baseline, main and production remain unmodified.

@@ -6,6 +6,8 @@ import { identityRecord, identityTransition } from "./uoc-identity";
 import { resolveCapability } from "./uoc-registry";
 import { authorizeSyntheticCapability } from "./uoc-capability-policy";
 import { auditEvent } from "./uoc-audit";
+import { caseInteractionAuthorized, readCaseInteractionTimeline } from "@/lib/interactions/case-timeline";
+import { interactionRetentionDays } from "@/lib/interactions/governance";
 
 const id = z.string().regex(/^[a-f0-9]{24}$/);
 const kind = z.enum(["PERSONAL", "RECEPTION", "SPECIALIST"]);
@@ -41,8 +43,12 @@ async function activeMember(tx:any, userId:string, teamId:string) {
   const team=await tx.team.findFirst({where:{id:teamId,status:"ACTIVE"},select:{id:true}});
   return team ? user : null;
 }
-async function resourceAuthorized(tx:any, user:any, teamId:string, resourceId:string) {
+async function resourceAuthorized(tx:any, user:any, teamId:string, resourceId:string, capability:string) {
   if (!user) return false;
+  if(capability==="conversation.metadata.read"){
+    if(interactionRetentionDays()===null)return false;
+    return caseInteractionAuthorized(tx,{userId:user.id,teamId},resourceId);
+  }
   const lead=await tx.crm_Leads.findFirst({where:{id:resourceId,team_id:teamId,...(isTenantManager(user)?{}:{assigned_to:user.id})},select:{id:true}});
   return !!lead;
 }
@@ -141,7 +147,7 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
         if(!mayGrant)return reject();
         const delegate=await activeMember(tx,cmd.actor_id,ctx.teamId);
         try {resolveCapability(cmd.capability,cmd.version);} catch {return reject();}
-        if(!await resourceAuthorized(tx,actor,ctx.teamId,cmd.resource_id) || !await resourceAuthorized(tx,delegate,ctx.teamId,cmd.resource_id)) return reject();
+        if(!await resourceAuthorized(tx,actor,ctx.teamId,cmd.resource_id,cmd.capability) || !await resourceAuthorized(tx,delegate,ctx.teamId,cmd.resource_id,cmd.capability)) return reject();
         await fence();
         const grant=await tx.uocAgentGrant.create({data:{agent_id:a.id,actor_id:cmd.actor_id,team_id:ctx.teamId,capability:cmd.capability,version:cmd.version,resource_id:cmd.resource_id,expires_at:new Date(at.getTime()+cmd.ttl_seconds*1000),revoked_at:null,agent_revision:a.revision,issuer_id:ctx.userId,membership_id:membership?.id??null,membership_revision:membership?.revision??null},select:{id:true,expires_at:true}});
         await audit(tx,"AUTHORIZED",a.id,grant.id); await audit(tx,"SUCCEEDED",a.id,grant.id);
@@ -161,14 +167,14 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
       try {capability=resolveCapability(cmd.capability,cmd.version);} catch {return reject();}
       const principal=cmd.op==="approve"?{teamId:ctx.teamId,userId:cmd.actor_id}:ctx;
       const caller=cmd.op==="approve"?await activeMember(tx,principal.userId,ctx.teamId):actor;
-      if(cmd.op==="approve" && (!isTenantManager(actor)||ctx.userId===principal.userId||!await resourceAuthorized(tx,actor,ctx.teamId,cmd.resource_id)))return reject();
-      const resourceAllowed=await resourceAuthorized(tx,caller,ctx.teamId,cmd.resource_id);
+      if(cmd.op==="approve" && (!isTenantManager(actor)||ctx.userId===principal.userId||!await resourceAuthorized(tx,actor,ctx.teamId,cmd.resource_id,cmd.capability)))return reject();
+      const resourceAllowed=await resourceAuthorized(tx,caller,ctx.teamId,cmd.resource_id,cmd.capability);
       const grants=await tx.uocAgentGrant.findMany({where:{agent_id:a.id,actor_id:principal.userId,team_id:ctx.teamId,resource_id:cmd.resource_id,capability:cmd.capability,version:cmd.version,agent_revision:a.revision,revoked_at:null,expires_at:{gt:at},membership_id:membership?.id??null,membership_revision:membership?.revision??null},select:grantFields,orderBy:{id:"asc"}});
       let chosen:any=null;
       for(const g of grants){
         if(!g.issuer_id)continue;
         const issuer=await activeMember(tx,g.issuer_id,ctx.teamId);
-        if(!issuer||(!home&&!isTenantManager(issuer))||!await resourceAuthorized(tx,issuer,ctx.teamId,cmd.resource_id))continue;
+        if(!issuer||(!home&&!isTenantManager(issuer))||!await resourceAuthorized(tx,issuer,ctx.teamId,cmd.resource_id,cmd.capability))continue;
         chosen=g;break;
       }
       if(!chosen)return reject();
@@ -207,7 +213,21 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
       await audit(tx,"AUTHORIZED",a.id,grantId); await audit(tx,"STARTED",a.id,grantId);
       // Only registered pure functions run here. Never dispatch external effects
       // inside a transaction or trust model-provided execution status.
-      const output=capability.output.parse(input);
+      let rawOutput:unknown=input;
+      if(cmd.capability==="conversation.metadata.read"){
+        // Capability schema has already validated this bounded limit. Re-read the
+        // same authorized case and live source records inside this transaction.
+        const {limit}=input as {limit:number};
+        const page=await readCaseInteractionTimeline(tx,principal,cmd.resource_id,{limit},at);
+        if(page.status!==200||!Array.isArray(page.body.items))throw Error("Conversation unavailable");
+        // Do not expose record IDs, cursors, source content, subject references,
+        // or delivery claims to agents. Never reuse a previously cached output.
+        rawOutput={items:page.body.items.map((row:any)=>({
+          channel:row.channel,direction:row.direction,source_kind:row.source_kind,
+          occurred_at:row.occurred_at instanceof Date?row.occurred_at.toISOString():row.occurred_at
+        }))};
+      }
+      const output=capability.output.parse(rawOutput);
       const completed=await tx.uocAgentInvocation.updateMany({where:{key,binding:digest,status:"STARTED"},data:{status:"SUCCEEDED"}});
       if(completed.count!==1)throw Error("Receipt claim lost");
       await audit(tx,"SUCCEEDED",a.id,grantId);
@@ -220,3 +240,4 @@ export async function runAgentCommand(ctx:Context, cmd:Command):Promise<Result> 
     return ["P2034","P2002"].includes(error?.code)?conflict():response(503,{error:"Execution unavailable"});
   }
 }
+

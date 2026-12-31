@@ -5614,7 +5614,9 @@ model UocInteraction {
   case_id String @db.ObjectId
   occurred_at DateTime @db.Date
   createdAt DateTime @default(now()) @db.Date
+  redacted_at DateTime? @db.Date
+  consent_revoked_at DateTime? @db.Date
   @@unique([team_id, source_kind, source_record_id])
   @@index([team_id, occurred_at, id])
-  @@index([team_id, case_id, occurred_at])
+  @@index([team_id, case_id, occurred_at, id])
 }

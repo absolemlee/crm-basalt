@@ -2,7 +2,7 @@
 
 ## Phase 6 authorized — 2026-12-29 AST
 
-Owner authorized commencement. Phase 5 v1.1 remains frozen certified baseline. Initial metadata registry and atomic Mameyal integration committed on uoc/phase6-interactions; [scope and acceptance](phase6/README.md). Initial 54-gate validation pending; not full Phase 6 certification. No Phase 7 or production activation.
+Owner authorized commencement. Phase 5 v1.1 remains frozen certified baseline. Initial metadata registry and atomic Mameyal integration committed on uoc/phase6-interactions; [scope and acceptance](phase6/README.md). Initial 54-gate validation passed (run 52540357472). Parallel follow-on candidate under validation; not full Phase 6 certification. No Phase 7 or production activation.
 
 ## Current authoritative baseline — Phase 5 v1.1 recertified (2026-12-29 AST)
 

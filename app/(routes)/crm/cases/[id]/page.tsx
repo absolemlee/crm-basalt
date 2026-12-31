@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prismadb } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import CaseDetailClient from "./components/CaseDetailClient";
+import ConversationTimeline from "./components/ConversationTimeline";
 import { LearnLink } from "@/components/ui/LearnLink";
 import { UpgradeGate } from "@/components/UpgradeGate";
 
@@ -50,6 +51,7 @@ const CaseDetailPage = async ({ params }: CaseDetailPageProps) => {
                     currentUserId={session.user.id}
                     teamMembers={teamMembers}
                 />
+                <ConversationTimeline key={id} caseId={id} />
             </>
         </UpgradeGate>
     );

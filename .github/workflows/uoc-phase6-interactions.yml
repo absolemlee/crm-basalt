@@ -1,4 +1,4 @@
-name: UOC Phase 6 initial interaction acceptance
+name: UOC Phase 6 combined interaction acceptance
 on:
   push:
     branches: ['uoc/phase6-interactions']
@@ -24,8 +24,11 @@ jobs:
           git grep -n 'next/font/google' -- '*.ts' '*.tsx' > /tmp/uoc-consolidated/remote-fonts.txt || true
           test ! -s /tmp/uoc-consolidated/remote-fonts.txt
           sha256sum package.json package-lock.json > /tmp/uoc-consolidated/dependencies.sha256
-          npm audit --package-lock-only --json --audit > /tmp/uoc-consolidated/after.json || true
-          npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-consolidated/after-production.json || true
+          # Independent audits are safe to run concurrently against the immutable lockfile.
+          (npm audit --package-lock-only --json --audit > /tmp/uoc-consolidated/after.json || true) & full_audit=$!
+          (npm audit --omit=dev --package-lock-only --json --audit > /tmp/uoc-consolidated/after-production.json || true) & production_audit=$!
+          wait "$full_audit"
+          wait "$production_audit"
           node - <<'NODE'
           for(const n of ['after','after-production']){
             const a=require('/tmp/uoc-consolidated/'+n+'.json');
@@ -58,6 +61,7 @@ jobs:
                 NEXTAUTH_URL: http://127.0.0.1:3000
                 NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
                 ALLOW_OPEN_REGISTRATION: "false"
+                UOC_INTERACTION_RETENTION_DAYS: "30"
           YAML
           echo 'COMPOSE_FILE=uoc/dev/compose.yaml:uoc/dev/compose.ci.yaml' >> "$GITHUB_ENV"
           docker compose -f uoc/dev/compose.yaml -f uoc/dev/compose.ci.yaml up -d mongo mongo-init
@@ -365,6 +369,21 @@ jobs:
         if: steps.phase5reception.outcome == 'success'
         continue-on-error: true
         run: docker compose exec -T app node uoc/dev/phase6-interaction-smoke.cjs
+      - name: Phase 6 conversation authorization and pagination
+        id: phase6conversation
+        if: steps.phase6interaction.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node uoc/dev/phase6-conversation-smoke.cjs
+      - name: Phase 6 source adapter ACL and status
+        id: phase6channels
+        if: steps.phase6interaction.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node uoc/dev/phase6-channel-smoke.cjs
+      - name: Phase 6 retention, reconciliation and authorized agent context
+        id: phase6governance
+        if: steps.phase6interaction.outcome == 'success'
+        continue-on-error: true
+        run: docker compose exec -T app node --import tsx uoc/dev/phase6-governance-smoke.ts
       - name: Security and acceptance gate
         if: always()
         env:
@@ -381,6 +400,9 @@ jobs:
           BROWSERCRM: ${{ steps.browsercrm.outcome }}
           LEADPOOLS: ${{ steps.leadpools.outcome }}
           POOLIMPORTS: ${{ steps.poolimports.outcome }}
+          PHASE6CONVERSATION: ${{ steps.phase6conversation.outcome }}
+          PHASE6CHANNELS: ${{ steps.phase6channels.outcome }}
+          PHASE6GOVERNANCE: ${{ steps.phase6governance.outcome }}
           PHASE6INTERACTION: ${{ steps.phase6interaction.outcome }}
           PHASE5RECEPTION: ${{ steps.phase5reception.outcome }}
           PHASE4WORKFLOW: ${{ steps.phase4workflow.outcome }}
@@ -428,15 +450,15 @@ jobs:
           fs.mkdirSync('/tmp/uoc-consolidated',{recursive:true});
           function audit(n){try{return JSON.parse(fs.readFileSync('/tmp/uoc-consolidated/'+n+'.json','utf8')).metadata.vulnerabilities||null}catch{return null}}
           const a=audit('after'), p=audit('after-production');
-          const result={phase6interaction:process.env.PHASE6INTERACTION,v1records:process.env.V1RECORDS,delegatedoauth:process.env.DELEGATEDOAUTH,publicboundary:process.env.PUBLICBOUNDARY,projectboundary:process.env.PROJECTBOUNDARY,projecttasks:process.env.PROJECTTASKS,projectrelations:process.env.PROJECTRELATIONS,crmtasks:process.env.CRMTASKS,invoices:process.env.INVOICES,insights:process.env.INSIGHTS,reports:process.env.REPORTS,browsercrm:process.env.BROWSERCRM,leadpools:process.env.LEADPOOLS,poolimports:process.env.POOLIMPORTS,phase5reception:process.env.PHASE5RECEPTION,phase4workflow:process.env.PHASE4WORKFLOW,phase4runtime:process.env.PHASE4RUNTIME,install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,mailboxoauth:process.env.MAILBOXOAUTH,inbound:process.env.INBOUND,outbound:process.env.OUTBOUND,manual:process.env.MANUAL,campaignmanifest:process.env.CAMPAIGNMANIFEST,leadconversion:process.env.LEADCONVERSION,directmessaging:process.env.DIRECTMESSAGING,voiceboundary:process.env.VOICEBOUNDARY,smsdispatch:process.env.SMSDISPATCH,voicedispatch:process.env.VOICEDISPATCH,portalboundary:process.env.PORTALBOUNDARY,previewboundary:process.env.PREVIEWBOUNDARY,storageboundary:process.env.STORAGEBOUNDARY,documentboundary:process.env.DOCUMENTBOUNDARY,brandboundary:process.env.BRANDBOUNDARY,promptboundary:process.env.PROMPTBOUNDARY,resetboundary:process.env.RESETBOUNDARY,formboundary:process.env.FORMBOUNDARY,v1boundary:process.env.V1BOUNDARY,audit:a,productionAudit:p};
+          const result={phase6conversation:process.env.PHASE6CONVERSATION,phase6channels:process.env.PHASE6CHANNELS,phase6governance:process.env.PHASE6GOVERNANCE,phase6interaction:process.env.PHASE6INTERACTION,v1records:process.env.V1RECORDS,delegatedoauth:process.env.DELEGATEDOAUTH,publicboundary:process.env.PUBLICBOUNDARY,projectboundary:process.env.PROJECTBOUNDARY,projecttasks:process.env.PROJECTTASKS,projectrelations:process.env.PROJECTRELATIONS,crmtasks:process.env.CRMTASKS,invoices:process.env.INVOICES,insights:process.env.INSIGHTS,reports:process.env.REPORTS,browsercrm:process.env.BROWSERCRM,leadpools:process.env.LEADPOOLS,poolimports:process.env.POOLIMPORTS,phase5reception:process.env.PHASE5RECEPTION,phase4workflow:process.env.PHASE4WORKFLOW,phase4runtime:process.env.PHASE4RUNTIME,install:process.env.INSTALL,compile:process.env.COMPILE,network:process.env.NETWORK,smoke:process.env.SMOKE,tenant:process.env.TENANT,deal:process.env.DEAL,key:process.env.KEY,prisma:process.env.PRISMA,mfa:process.env.MFA,accounts:process.env.ACCOUNTS,totp:process.env.TOTP,oauth:process.env.OAUTH,oauthmfa:process.env.OAUTHMFA,recovery:process.env.RECOVERY,privileged:process.env.PRIVILEGED,encryption:process.env.ENCRYPTION,service:process.env.SERVICE,mailbox:process.env.MAILBOX,mailboxoauth:process.env.MAILBOXOAUTH,inbound:process.env.INBOUND,outbound:process.env.OUTBOUND,manual:process.env.MANUAL,campaignmanifest:process.env.CAMPAIGNMANIFEST,leadconversion:process.env.LEADCONVERSION,directmessaging:process.env.DIRECTMESSAGING,voiceboundary:process.env.VOICEBOUNDARY,smsdispatch:process.env.SMSDISPATCH,voicedispatch:process.env.VOICEDISPATCH,portalboundary:process.env.PORTALBOUNDARY,previewboundary:process.env.PREVIEWBOUNDARY,storageboundary:process.env.STORAGEBOUNDARY,documentboundary:process.env.DOCUMENTBOUNDARY,brandboundary:process.env.BRANDBOUNDARY,promptboundary:process.env.PROMPTBOUNDARY,resetboundary:process.env.RESETBOUNDARY,formboundary:process.env.FORMBOUNDARY,v1boundary:process.env.V1BOUNDARY,audit:a,productionAudit:p};
           fs.writeFileSync('/tmp/uoc-consolidated/acceptance.json',JSON.stringify(result,null,2));
           console.log('Acceptance:',JSON.stringify(result));
-          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.phase6interaction,result.v1records,result.delegatedoauth,result.publicboundary,result.projectboundary,result.projecttasks,result.projectrelations,result.crmtasks,result.invoices,result.insights,result.reports,result.browsercrm,result.leadpools,result.poolimports,result.phase5reception,result.phase4workflow,result.phase4runtime,result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox,result.mailboxoauth,result.inbound,result.outbound,result.manual,result.campaignmanifest,result.leadconversion,result.directmessaging,result.voiceboundary,result.smsdispatch,result.voicedispatch,result.portalboundary,result.previewboundary,result.storageboundary,result.documentboundary,result.brandboundary,result.promptboundary,result.resetboundary,result.formboundary,result.v1boundary].some(x=>x!=='success'))process.exit(1);
+          if(!a||!p||a.critical!==0||a.high!==0||p.critical!==0||p.high!==0||[result.phase6conversation,result.phase6channels,result.phase6governance,result.phase6interaction,result.v1records,result.delegatedoauth,result.publicboundary,result.projectboundary,result.projecttasks,result.projectrelations,result.crmtasks,result.invoices,result.insights,result.reports,result.browsercrm,result.leadpools,result.poolimports,result.phase5reception,result.phase4workflow,result.phase4runtime,result.install,result.compile,result.network,result.smoke,result.tenant,result.deal,result.key,result.prisma,result.mfa,result.accounts,result.totp,result.oauth,result.oauthmfa,result.recovery,result.privileged,result.encryption,result.service,result.mailbox,result.mailboxoauth,result.inbound,result.outbound,result.manual,result.campaignmanifest,result.leadconversion,result.directmessaging,result.voiceboundary,result.smsdispatch,result.voicedispatch,result.portalboundary,result.previewboundary,result.storageboundary,result.documentboundary,result.brandboundary,result.promptboundary,result.resetboundary,result.formboundary,result.v1boundary].some(x=>x!=='success'))process.exit(1);
           NODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: phase6-initial-evidence
+          name: phase6-combined-evidence
           path: /tmp/uoc-consolidated/
       - name: Cleanup
         if: always()
